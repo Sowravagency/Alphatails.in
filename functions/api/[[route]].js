@@ -1,12 +1,75 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
 
 const KV_KEY = 'alphatails_db';
+const LOGIN_ATTEMPT_LIMIT = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const memoryAttempts = new Map();
+
+const SECURITY_HEADERS = {
+  'Content-Type': 'application/json',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: SECURITY_HEADERS,
   });
+}
+
+function timingSafeEqual(a, b) {
+  const strA = String(a || '');
+  const strB = String(b || '');
+  const len = Math.max(strA.length, strB.length);
+  let diff = strA.length ^ strB.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (strA.charCodeAt(i) || 0) ^ (strB.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+async function checkLoginRateLimit(env, ip) {
+  const key = `ratelimit_login:${ip}`;
+  const now = Date.now();
+  let record = env.ALPHATAILS_KV
+    ? await env.ALPHATAILS_KV.get(key, 'json')
+    : memoryAttempts.get(key);
+
+  if (record && now - record.firstAt < LOGIN_WINDOW_MS && record.count >= LOGIN_ATTEMPT_LIMIT) {
+    return false;
+  }
+  return true;
+}
+
+async function recordFailedLogin(env, ip) {
+  const key = `ratelimit_login:${ip}`;
+  const now = Date.now();
+  let record = env.ALPHATAILS_KV
+    ? await env.ALPHATAILS_KV.get(key, 'json')
+    : memoryAttempts.get(key);
+
+  if (!record || now - record.firstAt >= LOGIN_WINDOW_MS) {
+    record = { count: 1, firstAt: now };
+  } else {
+    record.count += 1;
+  }
+
+  if (env.ALPHATAILS_KV) {
+    await env.ALPHATAILS_KV.put(key, JSON.stringify(record), { expirationTtl: 900 });
+  } else {
+    memoryAttempts.set(key, record);
+  }
+}
+
+async function clearFailedLogin(env, ip) {
+  const key = `ratelimit_login:${ip}`;
+  if (env.ALPHATAILS_KV) {
+    await env.ALPHATAILS_KV.delete(key);
+  } else {
+    memoryAttempts.delete(key);
+  }
 }
 
 async function readKV(env) {
@@ -24,7 +87,7 @@ async function readKV(env) {
 
 async function writeKV(env, data) {
   if (!env.ALPHATAILS_KV) {
-    throw new Error('ALPHATAILS_KV binding is not configured in Cloudflare Pages Settings -> Functions -> KV namespace bindings.');
+    throw new Error('ALPHATAILS_KV binding is not configured in Cloudflare Settings -> Bindings.');
   }
   await env.ALPHATAILS_KV.put(KV_KEY, JSON.stringify(data));
 }
@@ -91,6 +154,7 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const route = url.pathname.replace(/^\/api/, '');
   const method = request.method.toUpperCase();
+  const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
 
   try {
     const db = await readKV(env);
@@ -202,18 +266,24 @@ export async function onRequest(context) {
       return jsonResponse(entry, 201);
     }
 
-    // Admin Login
+    // Admin Login (rate-limited + timing-safe)
     if (method === 'POST' && route === '/admin/login') {
-      if (!body.pin || body.pin !== getExpectedPin(env, db)) {
+      const allowed = await checkLoginRateLimit(env, clientIp);
+      if (!allowed) {
+        return jsonResponse({ error: 'Too many failed attempts. Please wait 15 minutes.' }, 429);
+      }
+      if (!body.pin || !timingSafeEqual(body.pin, getExpectedPin(env, db))) {
+        await recordFailedLogin(env, clientIp);
         return jsonResponse({ error: 'Incorrect admin PIN.' }, 401);
       }
+      await clearFailedLogin(env, clientIp);
       return jsonResponse({ ok: true });
     }
 
     // Admin Auth Gate
     if (route.startsWith('/admin')) {
       const pin = request.headers.get('x-admin-pin') || '';
-      if (!pin || pin !== getExpectedPin(env, db)) {
+      if (!pin || !timingSafeEqual(pin, getExpectedPin(env, db))) {
         return jsonResponse({ error: 'Invalid admin PIN' }, 401);
       }
 

@@ -74,8 +74,7 @@ export default function HomePage({ data, onAddToCart }) {
             <h3 className="mobile-grid-heading">AlphaTails Care Menu</h3>
             <h2 className="our-service-heading">Our Service</h2>
   <div className="our-service-copy">
-    <p>Gentle baths, hygiene trims, and full grooming for all coat types.</p>
-    <p>Transparent breed-size pricing with live slot booking.</p>
+    <p>Gentle baths, hygiene trims, and full grooming for all coat types.Transparent breed-size pricing with live slot booking.</p>
   </div>
             <div className="quick-grid-3x3">
               {QUICK_TILES.map((tile) => {

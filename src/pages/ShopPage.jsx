@@ -1,0 +1,103 @@
+import { useState, useMemo } from 'react';
+import { Search, ShoppingBag } from 'lucide-react';
+import { formatINR } from '../api.js';
+
+export default function ShopPage({ products, onAddToCart }) {
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const categories = useMemo(() => {
+    const set = new Set((products || []).map((p) => p.category));
+    return ['All', ...set];
+  }, [products]);
+
+  const filtered = useMemo(() => {
+    return (products || []).filter((p) => {
+      const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
+      const q = search.trim().toLowerCase();
+      const matchesSearch =
+        !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
+      return matchesCat && matchesSearch;
+    });
+  }, [products, selectedCategory, search]);
+
+  return (
+    <div>
+      <section className="section section-tint">
+        <div className="container">
+          <div className="section-header" style={{ marginBottom: 22 }}>
+            <span className="eyebrow">AlphaTails Shop</span>
+            <h2>Pet Essentials, Nutrition & Grooming Care</h2>
+            <p>Live studio inventory. Order online for delivery or in-store pickup.</p>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between' }}>
+            <div className="tabs" style={{ marginBottom: 0 }}>
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`tab-btn ${selectedCategory === cat ? 'active' : ''}`}
+                  onClick={() => setSelectedCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ position: 'relative', minWidth: 260 }}>
+              <Search
+                size={17}
+                style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }}
+              />
+              <input
+                className="input"
+                style={{ paddingLeft: 38 }}
+                placeholder="Search products..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="container">
+          {filtered.length === 0 ? (
+            <p className="muted">No products match your search.</p>
+          ) : (
+            <div className="grid-3">
+              {filtered.map((product) => (
+                <div key={product.id} className="card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <span className="badge badge-teal">{product.category}</span>
+                    <span className="muted" style={{ fontSize: '0.8rem' }}>
+                      {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                    </span>
+                  </div>
+                  <h3>{product.name}</h3>
+                  <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 16, flex: 1 }}>
+                    {product.description}
+                  </p>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
+                    <span className="price-tag">{formatINR(product.price)}</span>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={product.stock <= 0}
+                      onClick={() => onAddToCart(product)}
+                    >
+                      <ShoppingBag size={15} />
+                      {product.stock > 0 ? 'Add to Cart' : 'Sold Out'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

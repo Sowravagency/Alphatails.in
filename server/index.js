@@ -1,0 +1,445 @@
+import express from 'express';
+import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readDB, writeDB, generateId } from './db.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const PORT = Number(process.env.PORT || 3001);
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+async function requireAdmin(req, res, next) {
+  const pin = req.header('x-admin-pin') || '';
+  const db = await readDB();
+  if (!pin || pin !== db.settings.adminPin) {
+    return res.status(401).json({ error: 'Invalid admin PIN' });
+  }
+  req.db = db;
+  next();
+}
+
+// Public storefront data
+app.get('/api/storefront', async (_req, res) => {
+  const db = await readDB();
+  const bookedSlotsByDate = {};
+  for (const b of db.bookings) {
+    if (b.status === 'cancelled') continue;
+    if (!bookedSlotsByDate[b.date]) bookedSlotsByDate[b.date] = [];
+    bookedSlotsByDate[b.date].push(b.timeSlot);
+  }
+  const { adminPin: _pin, ...publicSettings } = db.settings;
+  res.json({
+    settings: publicSettings,
+    categories: [...db.categories].sort((a, b) => a.order - b.order),
+    services: db.services.filter((s) => s.active !== false),
+    products: db.products.filter((p) => p.active !== false),
+    schedule: {
+      ...db.schedule,
+      bookedSlotsByDate,
+    },
+  });
+});
+
+// Create appointment booking
+app.post('/api/bookings', async (req, res) => {
+  const { customerName, phone, email, petName, petBreed, serviceId, size, date, timeSlot, notes } = req.body || {};
+  if (!customerName?.trim() || !phone?.trim() || !petName?.trim() || !serviceId || !date || !timeSlot) {
+    return res.status(400).json({ error: 'Please fill in all required booking fields.' });
+  }
+
+  const db = await readDB();
+  const service = db.services.find((s) => s.id === serviceId && s.active !== false);
+  if (!service) {
+    return res.status(404).json({ error: 'Selected service is not available.' });
+  }
+
+  const chosenSize = size || Object.keys(service.prices)[0];
+  const price = service.prices[chosenSize];
+  if (typeof price !== 'number') {
+    return res.status(400).json({ error: 'Invalid pet size selected for this service.' });
+  }
+
+  if (db.schedule.blockedDates.includes(date)) {
+    return res.status(409).json({ error: 'This date is unavailable for bookings.' });
+  }
+  if (!db.schedule.timeSlots.includes(timeSlot)) {
+    return res.status(400).json({ error: 'Selected time slot does not exist.' });
+  }
+  if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
+    return res.status(409).json({ error: 'This time slot has been blocked by the studio.' });
+  }
+  const alreadyBooked = db.bookings.some(
+    (b) => b.date === date && b.timeSlot === timeSlot && b.status !== 'cancelled'
+  );
+  if (alreadyBooked) {
+    return res.status(409).json({ error: 'This time slot is already booked. Please choose another.' });
+  }
+
+  const category = db.categories.find((c) => c.id === service.categoryId);
+  const booking = {
+    id: generateId('BK'),
+    customerName: customerName.trim(),
+    phone: phone.trim(),
+    email: (email || '').trim(),
+    petName: petName.trim(),
+    petBreed: (petBreed || '').trim(),
+    serviceId: service.id,
+    serviceName: service.name,
+    categoryName: category?.name || service.categoryId,
+    size: chosenSize,
+    price,
+    date,
+    timeSlot,
+    notes: (notes || '').trim(),
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+  };
+
+  db.bookings.unshift(booking);
+  await writeDB(db);
+  res.status(201).json(booking);
+});
+
+// Helper to deduct stock & create order
+function buildOrder(db, { source, customerName, phone, email, address, items, paymentMethod, status }) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { error: 'Cart is empty.', statusCode: 400 };
+  }
+
+  const resolvedItems = [];
+  let total = 0;
+
+  for (const item of items) {
+    const qty = Number(item.qty);
+    if (!item.productId || !Number.isInteger(qty) || qty <= 0) {
+      return { error: 'Invalid item quantity.', statusCode: 400 };
+    }
+    const product = db.products.find((p) => p.id === item.productId && p.active !== false);
+    if (!product) {
+      return { error: `Product not found: ${item.productId}`, statusCode: 404 };
+    }
+    if (product.stock < qty) {
+      return { error: `Insufficient stock for ${product.name} (available: ${product.stock}).`, statusCode: 409 };
+    }
+    resolvedItems.push({
+      productId: product.id,
+      sku: product.sku,
+      name: product.name,
+      qty,
+      price: product.price,
+    });
+    total += product.price * qty;
+  }
+
+  for (const line of resolvedItems) {
+    const product = db.products.find((p) => p.id === line.productId);
+    product.stock -= line.qty;
+  }
+
+  const order = {
+    id: generateId(source === 'offline' ? 'POS' : 'ORD'),
+    source,
+    customerName: (customerName || 'Walk-in Customer').trim(),
+    phone: (phone || '').trim(),
+    email: (email || '').trim(),
+    address: (address || '').trim(),
+    items: resolvedItems,
+    total,
+    paymentMethod: paymentMethod || (source === 'offline' ? 'Cash / UPI' : 'Cash on Delivery / UPI'),
+    status: status || (source === 'offline' ? 'completed' : 'pending'),
+    createdAt: new Date().toISOString(),
+  };
+
+  db.orders.unshift(order);
+  return { order };
+}
+
+// Create online e-commerce order
+app.post('/api/orders', async (req, res) => {
+  const { customerName, phone, email, address, items, paymentMethod } = req.body || {};
+  if (!customerName?.trim() || !phone?.trim() || !address?.trim()) {
+    return res.status(400).json({ error: 'Name, phone, and delivery address are required.' });
+  }
+  const db = await readDB();
+  const result = buildOrder(db, {
+    source: 'online',
+    customerName,
+    phone,
+    email,
+    address,
+    items,
+    paymentMethod,
+    status: 'pending',
+  });
+  if (result.error) {
+    return res.status(result.statusCode).json({ error: result.error });
+  }
+  await writeDB(db);
+  res.status(201).json(result.order);
+});
+
+// Contact form inquiry
+app.post('/api/contact', async (req, res) => {
+  const { name, phone, email, message } = req.body || {};
+  if (!name?.trim() || !message?.trim()) {
+    return res.status(400).json({ error: 'Name and message are required.' });
+  }
+  const db = await readDB();
+  const entry = {
+    id: generateId('MSG'),
+    name: name.trim(),
+    phone: (phone || '').trim(),
+    email: (email || '').trim(),
+    message: message.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  db.messages.unshift(entry);
+  await writeDB(db);
+  res.status(201).json(entry);
+});
+
+// --- ADMIN ROUTES ---
+app.post('/api/admin/login', async (req, res) => {
+  const { pin } = req.body || {};
+  const db = await readDB();
+  if (!pin || pin !== db.settings.adminPin) {
+    return res.status(401).json({ error: 'Incorrect admin PIN.' });
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/overview', requireAdmin, (req, res) => {
+  const { adminPin: _pin, ...publicSettings } = req.db.settings;
+  res.json({
+    settings: publicSettings,
+    categories: [...req.db.categories].sort((a, b) => a.order - b.order),
+    services: req.db.services,
+    products: req.db.products,
+    orders: req.db.orders,
+    bookings: req.db.bookings,
+    schedule: req.db.schedule,
+    messages: req.db.messages,
+  });
+});
+
+// Inventory CRUD
+app.post('/api/admin/products', requireAdmin, async (req, res) => {
+  const { name, sku, category, price, stock, description, badge } = req.body || {};
+  if (!name?.trim() || Number(price) < 0 || Number(stock) < 0) {
+    return res.status(400).json({ error: 'Valid product name, price, and stock are required.' });
+  }
+  const product = {
+    id: generateId('prod'),
+    sku: (sku || `AT-${Date.now().toString().slice(-4)}`).trim(),
+    name: name.trim(),
+    category: (category || 'General').trim(),
+    price: Number(price),
+    stock: Number(stock),
+    description: (description || '').trim(),
+    badge: (badge || '').trim(),
+    active: true,
+  };
+  req.db.products.unshift(product);
+  await writeDB(req.db);
+  res.status(201).json(product);
+});
+
+app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  const product = req.db.products.find((p) => p.id === req.params.id);
+  if (!product) return res.status(404).json({ error: 'Product not found.' });
+
+  const fields = ['name', 'sku', 'category', 'description', 'badge'];
+  for (const f of fields) {
+    if (req.body[f] !== undefined) product[f] = String(req.body[f]).trim();
+  }
+  if (req.body.price !== undefined) product.price = Math.max(0, Number(req.body.price));
+  if (req.body.stock !== undefined) product.stock = Math.max(0, Number(req.body.stock));
+  if (req.body.active !== undefined) product.active = Boolean(req.body.active);
+
+  await writeDB(req.db);
+  res.json(product);
+});
+
+app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  const idx = req.db.products.findIndex((p) => p.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Product not found.' });
+  req.db.products.splice(idx, 1);
+  await writeDB(req.db);
+  res.json({ ok: true });
+});
+
+// Offline Store Sales Inventory Input (POS)
+app.post('/api/admin/offline-sale', requireAdmin, async (req, res) => {
+  const { customerName, phone, items, paymentMethod } = req.body || {};
+  const result = buildOrder(req.db, {
+    source: 'offline',
+    customerName: customerName || 'Walk-in Store Customer',
+    phone,
+    items,
+    paymentMethod: paymentMethod || 'Store Cash / UPI',
+    status: 'completed',
+  });
+  if (result.error) {
+    return res.status(result.statusCode).json({ error: result.error });
+  }
+  await writeDB(req.db);
+  res.status(201).json(result.order);
+});
+
+// Orders status management
+app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
+  const order = req.db.orders.find((o) => o.id === req.params.id);
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+
+  const nextStatus = req.body?.status;
+  if (!['pending', 'processing', 'completed', 'cancelled'].includes(nextStatus)) {
+    return res.status(400).json({ error: 'Invalid order status.' });
+  }
+
+  // Restore inventory if cancelling an active order
+  if (order.status !== 'cancelled' && nextStatus === 'cancelled') {
+    for (const line of order.items) {
+      const prod = req.db.products.find((p) => p.id === line.productId);
+      if (prod) prod.stock += line.qty;
+    }
+  }
+  order.status = nextStatus;
+  await writeDB(req.db);
+  res.json(order);
+});
+
+// Bookings status management
+app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
+  const booking = req.db.bookings.find((b) => b.id === req.params.id);
+  if (!booking) return res.status(404).json({ error: 'Booking not found.' });
+
+  const nextStatus = req.body?.status;
+  if (!['pending', 'confirmed', 'completed', 'cancelled'].includes(nextStatus)) {
+    return res.status(400).json({ error: 'Invalid booking status.' });
+  }
+  booking.status = nextStatus;
+  await writeDB(req.db);
+  res.json(booking);
+});
+
+// Category & Service Names / Prices management
+app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
+  const cat = req.db.categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ error: 'Category not found.' });
+  if (req.body.name !== undefined) cat.name = String(req.body.name).trim();
+  if (req.body.description !== undefined) cat.description = String(req.body.description).trim();
+  await writeDB(req.db);
+  res.json(cat);
+});
+
+app.post('/api/admin/services', requireAdmin, async (req, res) => {
+  const { categoryId, name, description, pricingType, prices, durationMinutes } = req.body || {};
+  if (!categoryId || !name?.trim() || !prices || Object.keys(prices).length === 0) {
+    return res.status(400).json({ error: 'Category, service name, and prices are required.' });
+  }
+  const cleanPrices = {};
+  for (const [k, v] of Object.entries(prices)) {
+    cleanPrices[k.trim()] = Math.max(0, Number(v));
+  }
+  const service = {
+    id: generateId('srv'),
+    categoryId,
+    name: name.trim(),
+    description: (description || '').trim(),
+    pricingType: pricingType === 'flat' ? 'flat' : 'sized',
+    prices: cleanPrices,
+    durationMinutes: Number(durationMinutes) || 60,
+    active: true,
+  };
+  req.db.services.push(service);
+  await writeDB(req.db);
+  res.status(201).json(service);
+});
+
+app.put('/api/admin/services/:id', requireAdmin, async (req, res) => {
+  const service = req.db.services.find((s) => s.id === req.params.id);
+  if (!service) return res.status(404).json({ error: 'Service not found.' });
+
+  if (req.body.name !== undefined) service.name = String(req.body.name).trim();
+  if (req.body.categoryId !== undefined) service.categoryId = req.body.categoryId;
+  if (req.body.description !== undefined) service.description = String(req.body.description).trim();
+  if (req.body.pricingType !== undefined) service.pricingType = req.body.pricingType;
+  if (req.body.durationMinutes !== undefined) service.durationMinutes = Number(req.body.durationMinutes);
+  if (req.body.active !== undefined) service.active = Boolean(req.body.active);
+  if (req.body.prices && typeof req.body.prices === 'object') {
+    const cleanPrices = {};
+    for (const [k, v] of Object.entries(req.body.prices)) {
+      if (k.trim()) cleanPrices[k.trim()] = Math.max(0, Number(v));
+    }
+    service.prices = cleanPrices;
+  }
+
+  await writeDB(req.db);
+  res.json(service);
+});
+
+app.delete('/api/admin/services/:id', requireAdmin, async (req, res) => {
+  const idx = req.db.services.findIndex((s) => s.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Service not found.' });
+  req.db.services.splice(idx, 1);
+  await writeDB(req.db);
+  res.json({ ok: true });
+});
+
+// Time slots & Day/Slot blocking management
+app.post('/api/admin/schedule/slots', requireAdmin, async (req, res) => {
+  const slot = req.body?.slot?.trim();
+  if (!slot) return res.status(400).json({ error: 'Time slot label is required.' });
+  if (!req.db.schedule.timeSlots.includes(slot)) {
+    req.db.schedule.timeSlots.push(slot);
+    await writeDB(req.db);
+  }
+  res.json(req.db.schedule);
+});
+
+app.delete('/api/admin/schedule/slots', requireAdmin, async (req, res) => {
+  const slot = req.body?.slot?.trim();
+  req.db.schedule.timeSlots = req.db.schedule.timeSlots.filter((s) => s !== slot);
+  await writeDB(req.db);
+  res.json(req.db.schedule);
+});
+
+app.post('/api/admin/schedule/block-date', requireAdmin, async (req, res) => {
+  const { date, blocked } = req.body || {};
+  if (!date) return res.status(400).json({ error: 'Date is required.' });
+  const set = new Set(req.db.schedule.blockedDates);
+  if (blocked) set.add(date);
+  else set.delete(date);
+  req.db.schedule.blockedDates = [...set].sort();
+  await writeDB(req.db);
+  res.json(req.db.schedule);
+});
+
+app.post('/api/admin/schedule/block-slot', requireAdmin, async (req, res) => {
+  const { date, timeSlot, blocked } = req.body || {};
+  if (!date || !timeSlot) return res.status(400).json({ error: 'Date and time slot are required.' });
+  const current = new Set(req.db.schedule.blockedSlots[date] || []);
+  if (blocked) current.add(timeSlot);
+  else current.delete(timeSlot);
+  if (current.size === 0) delete req.db.schedule.blockedSlots[date];
+  else req.db.schedule.blockedSlots[date] = [...current];
+  await writeDB(req.db);
+  res.json(req.db.schedule);
+});
+
+// Serve production Vite build if present
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.get(/^(?!\/api).*/, (_req, res) => {
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+}
+
+app.listen(PORT, () => {
+  console.log(`AlphaTails server running on http://localhost:${PORT}`);
+});

@@ -1,0 +1,95 @@
+import { useState, useEffect, useCallback } from 'react';
+import { Routes, Route } from 'react-router-dom';
+import { fetchStorefront } from './api.js';
+import Layout from './components/Layout.jsx';
+import CartDrawer from './components/CartDrawer.jsx';
+import HomePage from './pages/HomePage.jsx';
+import ShopPage from './pages/ShopPage.jsx';
+import AppointmentPage from './pages/AppointmentPage.jsx';
+import AboutPage from './pages/AboutPage.jsx';
+import ContactPage from './pages/ContactPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
+
+export default function App() {
+  const [data, setData] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [cartOpen, setCartOpen] = useState(false);
+
+  const loadStorefront = useCallback(async () => {
+    try {
+      const res = await fetchStorefront();
+      setData(res);
+    } catch (err) {
+      console.error('Failed to load storefront:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStorefront();
+  }, [loadStorefront]);
+
+  function handleAddToCart(product) {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.id === product.id);
+      if (existing) {
+        if (existing.qty >= product.stock) return prev;
+        return prev.map((i) => (i.id === product.id ? { ...i, qty: i.qty + 1 } : i));
+      }
+      return [...prev, { ...product, qty: 1 }];
+    });
+    setCartOpen(true);
+  }
+
+  function handleUpdateQty(productId, qty) {
+    if (qty <= 0) {
+      setCart((prev) => prev.filter((i) => i.id !== productId));
+      return;
+    }
+    setCart((prev) => prev.map((i) => (i.id === productId ? { ...i, qty } : i)));
+  }
+
+  function handleRemoveFromCart(productId) {
+    setCart((prev) => prev.filter((i) => i.id !== productId));
+  }
+
+  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
+
+  return (
+    <>
+      <Routes>
+        <Route
+          path="/admin/*"
+          element={<AdminPage onStorefrontRefresh={loadStorefront} />}
+        />
+        <Route
+          path="*"
+          element={
+            <Layout
+              cartCount={cartCount}
+              onOpenCart={() => setCartOpen(true)}
+              settings={data?.settings}
+            >
+              <Routes>
+                <Route path="/" element={<HomePage data={data} onAddToCart={handleAddToCart} />} />
+                <Route path="/shop" element={<ShopPage products={data?.products} onAddToCart={handleAddToCart} />} />
+                <Route path="/appointment" element={<AppointmentPage data={data} onBookingSuccess={loadStorefront} />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/contact" element={<ContactPage settings={data?.settings} />} />
+              </Routes>
+            </Layout>
+          }
+        />
+      </Routes>
+
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        cart={cart}
+        onUpdateQty={handleUpdateQty}
+        onRemove={handleRemoveFromCart}
+        onClear={() => setCart([])}
+        onOrderSuccess={loadStorefront}
+      />
+    </>
+  );
+}

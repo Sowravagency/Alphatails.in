@@ -108,3 +108,18 @@
   margin-bottom: 20px;
   text-align: center; /* change to left if preferred */
 }
+.our-service-copy {
+  margin-top: 4px;
+  margin-bottom: 14px;
+}
+
+.our-service-copy p {
+  margin: 0 0 4px;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: #5f6c7b;
+}
+
+.our-service-copy p:last-child {
+  margin-bottom: 0;
+}

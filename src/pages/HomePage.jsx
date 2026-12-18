@@ -1,55 +1,70 @@
 import { Link } from 'react-router-dom';
-import { Calendar, ShoppingBag, Sparkles, Droplets, Scissors, HeartHandshake, ArrowRight } from 'lucide-react';
+import {
+  Droplets, ShieldPlus, Scissors, Ear, Sparkles,
+  Sun, Heart, ShoppingBag, Package, ArrowRight, HeartHandshake, Calendar
+} from 'lucide-react';
 import { formatINR } from '../api.js';
+
+const QUICK_TILES = [
+  { label: 'Bathing & Drying', badge: '₹499+', badgeTone: 'deal', icon: Droplets, to: '/appointment?category=bathing' },
+  { label: 'Medicated Bath', badge: '₹699+', badgeTone: 'deal', icon: ShieldPlus, to: '/appointment?category=bathing' },
+  { label: 'Nail Cutting', badge: '₹300', badgeTone: 'price', icon: Scissors, to: '/appointment?category=nails-sanitary' },
+  { label: 'Ear Cleaning', badge: '₹200', badgeTone: 'price', icon: Ear, to: '/appointment?category=nails-sanitary' },
+  { label: 'Sanitary Cut', badge: '₹300', badgeTone: 'price', icon: Sparkles, to: '/appointment?category=nails-sanitary' },
+  { label: 'Puppy Cut (4mm)', badge: 'Popular', badgeTone: 'new', icon: Heart, to: '/appointment?category=grooming' },
+  { label: 'Summer Cut', badge: '₹1,999+', badgeTone: 'deal', icon: Sun, to: '/appointment?category=grooming' },
+  { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: ShoppingBag, to: '/shop' },
+  { label: 'Bath & Care', badge: 'Shop', badgeTone: 'deal', icon: Package, to: '/shop' },
+];
 
 export default function HomePage({ data, onAddToCart }) {
   const featuredProducts = (data?.products || []).slice(0, 3);
 
   return (
     <div>
-      {/* Hero */}
-      <section className="hero">
-        <div className="container hero-grid">
-          <div>
-            <span className="eyebrow">AlphaTails Pet Studio & Store</span>
-            <h1>Happy Pets, Fresh Coats & Trusted Essentials</h1>
-            <p>
-              Book stress-free bathing, nail & sanitary hygiene, or breed-specific grooming slots
-              online, and shop vet-approved nutrition, shampoos, and accessories.
-            </p>
-            <div className="hero-actions">
-              <Link to="/appointment" className="btn btn-primary">
-                <Calendar size={18} />
-                Book Grooming Slot
-              </Link>
-              <Link to="/shop" className="btn btn-outline">
-                <ShoppingBag size={18} />
-                Explore Shop
-              </Link>
+      {/* Vetic-Style Desktop & Tablet Split Bento Hero */}
+      <section className="vetic-hero">
+        <div className="container vetic-hero-grid">
+          {/* Left: 3x3 Quick Access Card */}
+          <div className="quick-grid-card">
+            <div className="quick-grid-3x3">
+              {QUICK_TILES.map((tile) => {
+                const Icon = tile.icon;
+                return (
+                  <Link key={tile.label} to={tile.to} className="quick-tile">
+                    <div className="quick-tile-box">
+                      <span className={`quick-badge tone-${tile.badgeTone}`}>{tile.badge}</span>
+                      <div className="quick-icon-circle">
+                        <Icon size={28} strokeWidth={1.9} />
+                      </div>
+                    </div>
+                    <span className="quick-tile-label">{tile.label}</span>
+                  </Link>
+                );
+              })}
             </div>
           </div>
 
-          <div className="hero-card">
-            <h3>Why Pet Parents Choose AlphaTails</h3>
-            <p className="muted" style={{ fontSize: '0.92rem', marginTop: 6 }}>
-              Transparent size-based pricing, sanitized tools, and live slot availability.
-            </p>
-            <div className="stat-grid">
-              <div className="stat-box">
-                <strong>₹499/-</strong>
-                <span>Bathing starts at</span>
+          {/* Right: 2 + 1 Photo Bento Showcase */}
+          <div className="hero-bento">
+            <div className="hero-bento-top">
+              <div className="bento-photo">
+                <img src="/images/studio-room.jpg" alt="AlphaTails modern pet care studio" />
               </div>
-              <div className="stat-box">
-                <strong>₹200/-</strong>
-                <span>Hygiene care from</span>
+              <div className="bento-photo">
+                <img src="/images/dog-bath.jpg" alt="Happy golden retriever getting a gentle bath" />
               </div>
-              <div className="stat-box">
-                <strong>₹1,500/-</strong>
-                <span>Grooming starts at</span>
-              </div>
-              <div className="stat-box">
-                <strong>100%</strong>
-                <span>Sanitized studio</span>
+            </div>
+            <div className="bento-photo bento-photo-wide">
+              <img src="/images/vet-pets.jpg" alt="AlphaTails groomer with golden retriever and cat" />
+              <div className="bento-overlay">
+                <div>
+                  <h2>Trusted Grooming & Pet Essentials</h2>
+                  <p>Live slot booking, transparent breed-size pricing & curated store pickup.</p>
+                </div>
+                <Link to="/appointment" className="btn btn-primary btn-sm">
+                  <Calendar size={15} /> Book Slot
+                </Link>
               </div>
             </div>
           </div>
@@ -57,7 +72,7 @@ export default function HomePage({ data, onAddToCart }) {
       </section>
 
       {/* Services Overview */}
-      <section className="section">
+      <section className="section section-tint">
         <div className="container">
           <div className="section-header">
             <span className="eyebrow">Our Grooming Menu</span>
@@ -106,7 +121,7 @@ export default function HomePage({ data, onAddToCart }) {
       </section>
 
       {/* Featured Shop */}
-      <section className="section section-tint">
+      <section className="section">
         <div className="container">
           <div className="section-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, maxWidth: '100%' }}>
             <div>
@@ -148,9 +163,9 @@ export default function HomePage({ data, onAddToCart }) {
       </section>
 
       {/* Trust CTA */}
-      <section className="section">
+      <section className="section section-tint">
         <div className="container">
-          <div className="card" style={{ background: 'var(--brand-light)', borderColor: 'rgba(0,121,107,0.2)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 20 }}>
+          <div className="card" style={{ background: '#ffffff', borderColor: 'rgba(0,121,107,0.2)', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 20 }}>
             <div style={{ maxWidth: 620 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                 <HeartHandshake size={24} color="#00796B" />

@@ -1,0 +1,435 @@
+import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
+
+const KV_KEY = 'alphatails_db';
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+async function readKV(env) {
+  if (!env.ALPHATAILS_KV) {
+    return structuredClone(DEFAULT_DATA);
+  }
+  const raw = await env.ALPHATAILS_KV.get(KV_KEY, 'json');
+  if (!raw) {
+    const seed = structuredClone(DEFAULT_DATA);
+    await env.ALPHATAILS_KV.put(KV_KEY, JSON.stringify(seed));
+    return seed;
+  }
+  return raw;
+}
+
+async function writeKV(env, data) {
+  if (!env.ALPHATAILS_KV) {
+    throw new Error('ALPHATAILS_KV binding is not configured in Cloudflare Pages Settings -> Functions -> KV namespace bindings.');
+  }
+  await env.ALPHATAILS_KV.put(KV_KEY, JSON.stringify(data));
+}
+
+function getExpectedPin(env, db) {
+  return env.ADMIN_PIN || db.settings.adminPin || '1234';
+}
+
+function buildOrder(db, { source, customerName, phone, email, address, items, paymentMethod, status }) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { error: 'Cart is empty.', statusCode: 400 };
+  }
+
+  const resolvedItems = [];
+  let total = 0;
+
+  for (const item of items) {
+    const qty = Number(item.qty);
+    if (!item.productId || !Number.isInteger(qty) || qty <= 0) {
+      return { error: 'Invalid item quantity.', statusCode: 400 };
+    }
+    const product = db.products.find((p) => p.id === item.productId && p.active !== false);
+    if (!product) {
+      return { error: `Product not found: ${item.productId}`, statusCode: 404 };
+    }
+    if (product.stock < qty) {
+      return { error: `Insufficient stock for ${product.name} (available: ${product.stock}).`, statusCode: 409 };
+    }
+    resolvedItems.push({
+      productId: product.id,
+      sku: product.sku,
+      name: product.name,
+      qty,
+      price: product.price,
+    });
+    total += product.price * qty;
+  }
+
+  for (const line of resolvedItems) {
+    const product = db.products.find((p) => p.id === line.productId);
+    product.stock -= line.qty;
+  }
+
+  const order = {
+    id: generateId(source === 'offline' ? 'POS' : 'ORD'),
+    source,
+    customerName: (customerName || 'Walk-in Customer').trim(),
+    phone: (phone || '').trim(),
+    email: (email || '').trim(),
+    address: (address || '').trim(),
+    items: resolvedItems,
+    total,
+    paymentMethod: paymentMethod || (source === 'offline' ? 'Cash / UPI' : 'Cash on Delivery / UPI'),
+    status: status || (source === 'offline' ? 'completed' : 'pending'),
+    createdAt: new Date().toISOString(),
+  };
+
+  db.orders.unshift(order);
+  return { order };
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const url = new URL(request.url);
+  const route = url.pathname.replace(/^\/api/, '');
+  const method = request.method.toUpperCase();
+
+  try {
+    const db = await readKV(env);
+    const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+      ? await request.json().catch(() => ({}))
+      : {};
+
+    // Public: Storefront
+    if (method === 'GET' && route === '/storefront') {
+      const bookedSlotsByDate = {};
+      for (const b of db.bookings) {
+        if (b.status === 'cancelled') continue;
+        if (!bookedSlotsByDate[b.date]) bookedSlotsByDate[b.date] = [];
+        bookedSlotsByDate[b.date].push(b.timeSlot);
+      }
+      const { adminPin: _pin, ...publicSettings } = db.settings;
+      return jsonResponse({
+        settings: publicSettings,
+        categories: [...db.categories].sort((a, b) => a.order - b.order),
+        services: db.services.filter((s) => s.active !== false),
+        products: db.products.filter((p) => p.active !== false),
+        schedule: { ...db.schedule, bookedSlotsByDate },
+      });
+    }
+
+    // Public: Bookings
+    if (method === 'POST' && route === '/bookings') {
+      const { customerName, phone, email, petName, petBreed, serviceId, size, date, timeSlot, notes } = body;
+      if (!customerName?.trim() || !phone?.trim() || !petName?.trim() || !serviceId || !date || !timeSlot) {
+        return jsonResponse({ error: 'Please fill in all required booking fields.' }, 400);
+      }
+      const service = db.services.find((s) => s.id === serviceId && s.active !== false);
+      if (!service) return jsonResponse({ error: 'Selected service is not available.' }, 404);
+
+      const chosenSize = size || Object.keys(service.prices)[0];
+      const price = service.prices[chosenSize];
+      if (typeof price !== 'number') return jsonResponse({ error: 'Invalid pet size selected.' }, 400);
+      if (db.schedule.blockedDates.includes(date)) return jsonResponse({ error: 'This date is unavailable for bookings.' }, 409);
+      if (!db.schedule.timeSlots.includes(timeSlot)) return jsonResponse({ error: 'Selected time slot does not exist.' }, 400);
+      if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
+        return jsonResponse({ error: 'This time slot has been blocked by the studio.' }, 409);
+      }
+      const alreadyBooked = db.bookings.some(
+        (b) => b.date === date && b.timeSlot === timeSlot && b.status !== 'cancelled'
+      );
+      if (alreadyBooked) return jsonResponse({ error: 'This time slot is already booked. Please choose another.' }, 409);
+
+      const category = db.categories.find((c) => c.id === service.categoryId);
+      const booking = {
+        id: generateId('BK'),
+        customerName: customerName.trim(),
+        phone: phone.trim(),
+        email: (email || '').trim(),
+        petName: petName.trim(),
+        petBreed: (petBreed || '').trim(),
+        serviceId: service.id,
+        serviceName: service.name,
+        categoryName: category?.name || service.categoryId,
+        size: chosenSize,
+        price,
+        date,
+        timeSlot,
+        notes: (notes || '').trim(),
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
+      db.bookings.unshift(booking);
+      await writeKV(env, db);
+      return jsonResponse(booking, 201);
+    }
+
+    // Public: Orders
+    if (method === 'POST' && route === '/orders') {
+      const { customerName, phone, email, address, items, paymentMethod } = body;
+      if (!customerName?.trim() || !phone?.trim() || !address?.trim()) {
+        return jsonResponse({ error: 'Name, phone, and delivery address are required.' }, 400);
+      }
+      const result = buildOrder(db, {
+        source: 'online',
+        customerName,
+        phone,
+        email,
+        address,
+        items,
+        paymentMethod,
+        status: 'pending',
+      });
+      if (result.error) return jsonResponse({ error: result.error }, result.statusCode);
+      await writeKV(env, db);
+      return jsonResponse(result.order, 201);
+    }
+
+    // Public: Contact
+    if (method === 'POST' && route === '/contact') {
+      const { name, phone, email, message } = body;
+      if (!name?.trim() || !message?.trim()) {
+        return jsonResponse({ error: 'Name and message are required.' }, 400);
+      }
+      const entry = {
+        id: generateId('MSG'),
+        name: name.trim(),
+        phone: (phone || '').trim(),
+        email: (email || '').trim(),
+        message: message.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      db.messages.unshift(entry);
+      await writeKV(env, db);
+      return jsonResponse(entry, 201);
+    }
+
+    // Admin Login
+    if (method === 'POST' && route === '/admin/login') {
+      if (!body.pin || body.pin !== getExpectedPin(env, db)) {
+        return jsonResponse({ error: 'Incorrect admin PIN.' }, 401);
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    // Admin Auth Gate
+    if (route.startsWith('/admin')) {
+      const pin = request.headers.get('x-admin-pin') || '';
+      if (!pin || pin !== getExpectedPin(env, db)) {
+        return jsonResponse({ error: 'Invalid admin PIN' }, 401);
+      }
+
+      if (method === 'GET' && route === '/admin/overview') {
+        const { adminPin: _pin, ...publicSettings } = db.settings;
+        return jsonResponse({
+          settings: publicSettings,
+          categories: [...db.categories].sort((a, b) => a.order - b.order),
+          services: db.services,
+          products: db.products,
+          orders: db.orders,
+          bookings: db.bookings,
+          schedule: db.schedule,
+          messages: db.messages,
+        });
+      }
+
+      if (method === 'POST' && route === '/admin/products') {
+        const { name, sku, category, price, stock, description, badge } = body;
+        if (!name?.trim() || Number(price) < 0 || Number(stock) < 0) {
+          return jsonResponse({ error: 'Valid product name, price, and stock are required.' }, 400);
+        }
+        const product = {
+          id: generateId('prod'),
+          sku: (sku || `AT-${Date.now().toString().slice(-4)}`).trim(),
+          name: name.trim(),
+          category: (category || 'General').trim(),
+          price: Number(price),
+          stock: Number(stock),
+          description: (description || '').trim(),
+          badge: (badge || '').trim(),
+          active: true,
+        };
+        db.products.unshift(product);
+        await writeKV(env, db);
+        return jsonResponse(product, 201);
+      }
+
+      const prodMatch = route.match(/^\/admin\/products\/([^/]+)$/);
+      if (prodMatch) {
+        const prodId = prodMatch[1];
+        if (method === 'PUT') {
+          const product = db.products.find((p) => p.id === prodId);
+          if (!product) return jsonResponse({ error: 'Product not found.' }, 404);
+          for (const f of ['name', 'sku', 'category', 'description', 'badge']) {
+            if (body[f] !== undefined) product[f] = String(body[f]).trim();
+          }
+          if (body.price !== undefined) product.price = Math.max(0, Number(body.price));
+          if (body.stock !== undefined) product.stock = Math.max(0, Number(body.stock));
+          if (body.active !== undefined) product.active = Boolean(body.active);
+          await writeKV(env, db);
+          return jsonResponse(product);
+        }
+        if (method === 'DELETE') {
+          const idx = db.products.findIndex((p) => p.id === prodId);
+          if (idx === -1) return jsonResponse({ error: 'Product not found.' }, 404);
+          db.products.splice(idx, 1);
+          await writeKV(env, db);
+          return jsonResponse({ ok: true });
+        }
+      }
+
+      if (method === 'POST' && route === '/admin/offline-sale') {
+        const { customerName, phone, items, paymentMethod } = body;
+        const result = buildOrder(db, {
+          source: 'offline',
+          customerName: customerName || 'Walk-in Store Customer',
+          phone,
+          items,
+          paymentMethod: paymentMethod || 'Store Cash / UPI',
+          status: 'completed',
+        });
+        if (result.error) return jsonResponse({ error: result.error }, result.statusCode);
+        await writeKV(env, db);
+        return jsonResponse(result.order, 201);
+      }
+
+      const ordMatch = route.match(/^\/admin\/orders\/([^/]+)$/);
+      if (ordMatch && method === 'PATCH') {
+        const order = db.orders.find((o) => o.id === ordMatch[1]);
+        if (!order) return jsonResponse({ error: 'Order not found.' }, 404);
+        const nextStatus = body.status;
+        if (!['pending', 'processing', 'completed', 'cancelled'].includes(nextStatus)) {
+          return jsonResponse({ error: 'Invalid order status.' }, 400);
+        }
+        if (order.status !== 'cancelled' && nextStatus === 'cancelled') {
+          for (const line of order.items) {
+            const prod = db.products.find((p) => p.id === line.productId);
+            if (prod) prod.stock += line.qty;
+          }
+        }
+        order.status = nextStatus;
+        await writeKV(env, db);
+        return jsonResponse(order);
+      }
+
+      const bkMatch = route.match(/^\/admin\/bookings\/([^/]+)$/);
+      if (bkMatch && method === 'PATCH') {
+        const booking = db.bookings.find((b) => b.id === bkMatch[1]);
+        if (!booking) return jsonResponse({ error: 'Booking not found.' }, 404);
+        if (!['pending', 'confirmed', 'completed', 'cancelled'].includes(body.status)) {
+          return jsonResponse({ error: 'Invalid booking status.' }, 400);
+        }
+        booking.status = body.status;
+        await writeKV(env, db);
+        return jsonResponse(booking);
+      }
+
+      const catMatch = route.match(/^\/admin\/categories\/([^/]+)$/);
+      if (catMatch && method === 'PUT') {
+        const cat = db.categories.find((c) => c.id === catMatch[1]);
+        if (!cat) return jsonResponse({ error: 'Category not found.' }, 404);
+        if (body.name !== undefined) cat.name = String(body.name).trim();
+        if (body.description !== undefined) cat.description = String(body.description).trim();
+        await writeKV(env, db);
+        return jsonResponse(cat);
+      }
+
+      if (method === 'POST' && route === '/admin/services') {
+        const { categoryId, name, description, pricingType, prices, durationMinutes } = body;
+        if (!categoryId || !name?.trim() || !prices || Object.keys(prices).length === 0) {
+          return jsonResponse({ error: 'Category, service name, and prices are required.' }, 400);
+        }
+        const cleanPrices = {};
+        for (const [k, v] of Object.entries(prices)) {
+          cleanPrices[k.trim()] = Math.max(0, Number(v));
+        }
+        const service = {
+          id: generateId('srv'),
+          categoryId,
+          name: name.trim(),
+          description: (description || '').trim(),
+          pricingType: pricingType === 'flat' ? 'flat' : 'sized',
+          prices: cleanPrices,
+          durationMinutes: Number(durationMinutes) || 60,
+          active: true,
+        };
+        db.services.push(service);
+        await writeKV(env, db);
+        return jsonResponse(service, 201);
+      }
+
+      const srvMatch = route.match(/^\/admin\/services\/([^/]+)$/);
+      if (srvMatch) {
+        const srvId = srvMatch[1];
+        if (method === 'PUT') {
+          const service = db.services.find((s) => s.id === srvId);
+          if (!service) return jsonResponse({ error: 'Service not found.' }, 404);
+          if (body.name !== undefined) service.name = String(body.name).trim();
+          if (body.categoryId !== undefined) service.categoryId = body.categoryId;
+          if (body.description !== undefined) service.description = String(body.description).trim();
+          if (body.pricingType !== undefined) service.pricingType = body.pricingType;
+          if (body.durationMinutes !== undefined) service.durationMinutes = Number(body.durationMinutes);
+          if (body.active !== undefined) service.active = Boolean(body.active);
+          if (body.prices && typeof body.prices === 'object') {
+            const cleanPrices = {};
+            for (const [k, v] of Object.entries(body.prices)) {
+              if (k.trim()) cleanPrices[k.trim()] = Math.max(0, Number(v));
+            }
+            service.prices = cleanPrices;
+          }
+          await writeKV(env, db);
+          return jsonResponse(service);
+        }
+        if (method === 'DELETE') {
+          const idx = db.services.findIndex((s) => s.id === srvId);
+          if (idx === -1) return jsonResponse({ error: 'Service not found.' }, 404);
+          db.services.splice(idx, 1);
+          await writeKV(env, db);
+          return jsonResponse({ ok: true });
+        }
+      }
+
+      if (route === '/admin/schedule/slots') {
+        const slot = body.slot?.trim();
+        if (method === 'POST') {
+          if (!slot) return jsonResponse({ error: 'Time slot label is required.' }, 400);
+          if (!db.schedule.timeSlots.includes(slot)) {
+            db.schedule.timeSlots.push(slot);
+            await writeKV(env, db);
+          }
+          return jsonResponse(db.schedule);
+        }
+        if (method === 'DELETE') {
+          db.schedule.timeSlots = db.schedule.timeSlots.filter((s) => s !== slot);
+          await writeKV(env, db);
+          return jsonResponse(db.schedule);
+        }
+      }
+
+      if (method === 'POST' && route === '/admin/schedule/block-date') {
+        const { date, blocked } = body;
+        if (!date) return jsonResponse({ error: 'Date is required.' }, 400);
+        const set = new Set(db.schedule.blockedDates);
+        if (blocked) set.add(date);
+        else set.delete(date);
+        db.schedule.blockedDates = [...set].sort();
+        await writeKV(env, db);
+        return jsonResponse(db.schedule);
+      }
+
+      if (method === 'POST' && route === '/admin/schedule/block-slot') {
+        const { date, timeSlot, blocked } = body;
+        if (!date || !timeSlot) return jsonResponse({ error: 'Date and time slot are required.' }, 400);
+        const current = new Set(db.schedule.blockedSlots[date] || []);
+        if (blocked) current.add(timeSlot);
+        else current.delete(timeSlot);
+        if (current.size === 0) delete db.schedule.blockedSlots[date];
+        else db.schedule.blockedSlots[date] = [...current];
+        await writeKV(env, db);
+        return jsonResponse(db.schedule);
+      }
+    }
+
+    return jsonResponse({ error: 'Not found' }, 404);
+  } catch (err) {
+    return jsonResponse({ error: err.message || 'Server error' }, 500);
+  }
+}

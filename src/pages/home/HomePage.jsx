@@ -7,7 +7,7 @@ import {
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';
 import { formatINR } from '../../api.js';
-
+<h2 className="Our-Services-heading">Our Services</h2>
 const QUICK_TILES = [
   { label: 'Bathing & Drying', badge: '₹499+', badgeTone: 'deal', icon: Droplets, to: '/appointment?category=bathing' },
   { label: 'Medicated Bath', badge: '₹699+', badgeTone: 'deal', icon: ShieldPlus, to: '/appointment?category=bathing' },

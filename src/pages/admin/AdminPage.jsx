@@ -1,10 +1,11 @@
+import "./admin.css";
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck, LogOut, Calendar, ShoppingBag, Package,
   Store, Scissors, Clock, Plus, Trash2, Lock, Unlock, ArrowLeft
 } from 'lucide-react';
-import { adminRequest, formatINR } from '../api.js';
+import { adminRequest, formatINR } from '../../api.js';
 
 function todayISO() {
   const d = new Date();

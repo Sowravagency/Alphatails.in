@@ -1,3 +1,4 @@
+import "../styles/layout.css";
 import { useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {

@@ -1,0 +1,104 @@
+/* Home Page Styles (Hero Bento, Trust Strip, Services, Studio Banner, FAQs) */
+.vetic-hero { background: transparent; padding: 28px 0 44px; }
+.vetic-hero-grid { display: grid; grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.38fr); gap: 24px; align-items: stretch; }
+.mobile-grid-heading { display: none; font-size: 1.25rem; font-weight: 800; color: var(--ink); margin-bottom: 16px; }
+
+.quick-grid-card {
+  background: #ffffff; border: 1px solid rgba(2, 48, 71, 0.08); border-radius: 22px;
+  padding: 20px; box-shadow: 0 10px 30px rgba(2, 48, 71, 0.06);
+  display: flex; flex-direction: column; justify-content: center;
+}
+.quick-grid-3x3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; }
+.quick-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; transition: transform 0.16s ease; }
+.quick-tile:hover { transform: translateY(-3px); }
+.quick-tile-box {
+  position: relative; width: 100%; aspect-ratio: 1.08 / 1; border-radius: 16px;
+  background: linear-gradient(180deg, #f5fcfd 0%, var(--brand-light) 100%);
+  border: 1px solid rgba(0, 121, 107, 0.12); display: flex; align-items: center;
+  justify-content: center; padding-top: 10px; transition: border-color 0.16s, box-shadow 0.16s;
+}
+.quick-tile:hover .quick-tile-box { border-color: var(--brand); box-shadow: 0 6px 16px rgba(0, 121, 107, 0.14); }
+.quick-badge {
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+  padding: 2px 9px; border-radius: 6px; font-size: 0.7rem; font-weight: 700;
+  white-space: nowrap; box-shadow: 0 2px 6px rgba(2, 48, 71, 0.08);
+}
+.tone-deal { background: #e8f5e9; color: #00796b; }
+.tone-price { background: #e0f7fa; color: #023047; }
+.tone-new { background: #00796b; color: #ffffff; }
+.tone-fast { background: #fff3e0; color: #b25000; }
+.quick-icon-circle {
+  width: 54px; height: 54px; border-radius: 14px; background: #ffffff;
+  color: var(--brand); display: grid; place-items: center; box-shadow: 0 4px 12px rgba(2, 48, 71, 0.06);
+}
+.quick-tile-label { font-size: 0.86rem; font-weight: 700; color: var(--ink); line-height: 1.25; }
+
+.hero-bento { display: grid; grid-template-rows: 1fr 1.22fr; gap: 16px; min-height: 460px; }
+.hero-bento-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.bento-photo { position: relative; border-radius: 20px; overflow: hidden; background: var(--brand-light); box-shadow: 0 8px 22px rgba(2, 48, 71, 0.06); }
+.bento-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.35s ease; }
+.bento-photo:hover img { transform: scale(1.03); }
+.bento-overlay {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 22px;
+  background: linear-gradient(180deg, rgba(2, 48, 71, 0) 0%, rgba(2, 48, 71, 0.78) 100%);
+  color: #ffffff; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.bento-overlay h2 { color: #ffffff; font-size: 1.35rem; margin-bottom: 3px; }
+.bento-overlay p { color: rgba(255, 255, 255, 0.9); font-size: 0.88rem; }
+
+.trust-strip { background: var(--brand); color: #ffffff; padding: 22px 0; }
+.trust-strip-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; text-align: center; }
+.trust-item strong { display: block; font-family: "Plus Jakarta Sans", sans-serif; font-size: 1.45rem; font-weight: 800; color: #ffffff; }
+.trust-item span { font-size: 0.85rem; color: rgba(224, 247, 250, 0.92); }
+
+.service-pillar-card .service-list { list-style: none; display: grid; gap: 9px; margin: 12px 0 20px; font-size: 0.9rem; color: var(--ink-muted); }
+.service-pillar-card .service-list li { display: flex; align-items: center; gap: 8px; }
+.service-pillar-card .service-list svg { color: var(--brand); flex-shrink: 0; }
+.price-preview-card h4 { font-size: 1.04rem; }
+
+.studio-banner {
+  background: var(--brand-light); border: 1px solid rgba(0, 121, 107, 0.18); border-radius: 22px;
+  padding: 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px;
+}
+.studio-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin-top: 12px; font-size: 0.92rem; color: var(--ink); }
+.studio-meta span { display: inline-flex; align-items: center; gap: 8px; }
+.studio-meta svg { color: var(--brand); flex-shrink: 0; }
+
+.faq-list { display: grid; gap: 12px; }
+.faq-item { border: 1px solid var(--border); border-radius: 14px; background: #ffffff; overflow: hidden; }
+.faq-trigger {
+  width: 100%; padding: 16px 20px; background: transparent; border: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 0.98rem; font-weight: 700; color: var(--ink); text-align: left; cursor: pointer;
+}
+.faq-item.open .faq-trigger { background: var(--brand-light); color: var(--brand); }
+.faq-item.open .faq-trigger svg { transform: rotate(180deg); }
+.faq-answer { padding: 14px 20px 18px; color: var(--ink-muted); font-size: 0.92rem; line-height: 1.65; }
+
+@media (max-width: 1080px) {
+  .vetic-hero-grid { grid-template-columns: minmax(290px, 0.95fr) minmax(0, 1.15fr); gap: 18px; }
+  .hero-bento { min-height: 390px; }
+  .quick-grid-card { padding: 16px; }
+  .quick-icon-circle { width: 46px; height: 46px; }
+  .quick-tile-label { font-size: 0.8rem; }
+}
+
+@media (max-width: 900px) {
+  .trust-strip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-meta { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 820px) {
+  .vetic-hero { padding: 0 0 28px; }
+  .vetic-hero-grid { display: flex; flex-direction: column-reverse; gap: 18px; }
+  .hero-bento { min-height: 0; grid-template-rows: auto; gap: 0; }
+  .hero-bento-top { display: none; }
+  .bento-photo-wide { border-radius: 0 0 20px 20px; aspect-ratio: 16 / 10; }
+  .bento-overlay { padding: 14px 16px; }
+  .bento-overlay h2 { font-size: 1.08rem; }
+  .bento-overlay p { font-size: 0.78rem; }
+  .quick-grid-card { border: none; box-shadow: none; border-radius: 0; padding: 6px 0 0; }
+  .mobile-grid-heading { display: block; }
+  .quick-grid-3x3 { gap: 16px 10px; }
+  .quick-tile-label { font-size: 0.78rem; }
+}

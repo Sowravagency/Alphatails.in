@@ -1,7 +1,8 @@
+import "./shop.css";
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, ShoppingBag, PawPrint } from 'lucide-react';
-import { formatINR } from '../api.js';
+import { formatINR } from '../../api.js';
 
 export default function ShopPage({ products, onAddToCart }) {
   const [searchParams] = useSearchParams();

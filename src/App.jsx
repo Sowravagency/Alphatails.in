@@ -3,13 +3,13 @@ import { Routes, Route } from 'react-router-dom';
 import { fetchStorefront, authMe, authLogout } from './api.js';
 import Layout from './components/Layout.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
-import HomePage from './pages/HomePage.jsx';
-import ShopPage from './pages/ShopPage.jsx';
-import AppointmentPage from './pages/AppointmentPage.jsx';
-import AboutPage from './pages/AboutPage.jsx';
-import ContactPage from './pages/ContactPage.jsx';
-import AccountPage from './pages/AccountPage.jsx';
-import AdminPage from './pages/AdminPage.jsx';
+import HomePage from './pages/home/HomePage.jsx';
+import ShopPage from './pages/shop/ShopPage.jsx';
+import AppointmentPage from './pages/appointment/AppointmentPage.jsx';
+import AboutPage from './pages/about/AboutPage.jsx';
+import ContactPage from './pages/contact/ContactPage.jsx';
+import AccountPage from './pages/account/AccountPage.jsx';
+import AdminPage from './pages/admin/AdminPage.jsx';
 
 export default function App() {
   const [data, setData] = useState(null);

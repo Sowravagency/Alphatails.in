@@ -1,7 +1,8 @@
+import "./account.css";
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { User, LogOut, Calendar, ShoppingBag, ArrowRight } from 'lucide-react';
-import { authLogin, authSignup, authMe, formatINR } from '../api.js';
+import { authLogin, authSignup, authMe, formatINR } from '../../api.js';
 
 export default function AccountPage({ user, token, onAuthSuccess, onLogout }) {
   const navigate = useNavigate();

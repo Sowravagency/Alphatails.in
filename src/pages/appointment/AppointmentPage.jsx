@@ -1,7 +1,8 @@
+import "./appointment.css";
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Calendar, Clock, CheckCircle2, AlertTriangle, Lock } from 'lucide-react';
-import { createBooking, formatINR } from '../api.js';
+import { createBooking, formatINR } from '../../api.js';
 
 function todayISO() {
   const d = new Date();

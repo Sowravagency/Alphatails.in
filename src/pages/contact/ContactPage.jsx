@@ -1,6 +1,7 @@
+import "./contact.css";
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Clock, Send } from 'lucide-react';
-import { sendContactMessage } from '../api.js';
+import { sendContactMessage } from '../../api.js';
 
 export default function ContactPage({ settings }) {
   const [form, setForm] = useState({ name: '', phone: '', email: '', message: '' });

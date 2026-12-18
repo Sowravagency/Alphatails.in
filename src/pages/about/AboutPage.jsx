@@ -1,3 +1,4 @@
+import "./about.css";
 import { ShieldCheck, Heart, Sparkles, Award } from 'lucide-react';
 import { Link } from 'react-router-dom';
 

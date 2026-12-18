@@ -1,3 +1,4 @@
+import "./home.css";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -5,7 +6,7 @@ import {
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';
-import { formatINR } from '../api.js';
+import { formatINR } from '../../api.js';
 
 const QUICK_TILES = [
   { label: 'Bathing & Drying', badge: '₹499+', badgeTone: 'deal', icon: Droplets, to: '/appointment?category=bathing' },

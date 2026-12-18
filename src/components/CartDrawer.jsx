@@ -1,3 +1,4 @@
+import "../styles/cart.css";
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { X, Plus, Minus, Trash2, CheckCircle2, Lock, PawPrint } from 'lucide-react';

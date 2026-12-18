@@ -102,20 +102,40 @@
   .quick-grid-3x3 { gap: 16px 10px; }
   .quick-tile-label { font-size: 0.78rem; }
 }
-.our-service-heading {
-  font-size: 24px;
-  font-weight: 700;
-  margin-bottom: 20px;
-  text-align: center; /* change to left if preferred */
-}
-.our-service-copy {
-  margin-top: 4px;
+.our-service-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
   margin-bottom: 14px;
+  border-radius: 12px;
+  background: #f2f9f8;
+  border-left: 3px solid #00796b;
 }
 
-.our-service-copy p {
-  margin: 0 0 4px;
-  font-size: 0.88rem;
+.our-service-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #00796b;
+}
+
+.our-service-heading {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #162224;
+}
+
+.our-service-subtext {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #4f6366;
+  max-width: 46ch;
+}
   line-height: 1.4;
   color: #5f6c7b;
 }

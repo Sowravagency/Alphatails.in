@@ -102,3 +102,9 @@
   .quick-grid-3x3 { gap: 16px 10px; }
   .quick-tile-label { font-size: 0.78rem; }
 }
+.our-service-heading {
+  font-size: 24px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  text-align: center; /* change to left if preferred */
+}

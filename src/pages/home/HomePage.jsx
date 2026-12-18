@@ -71,28 +71,31 @@ export default function HomePage({ data, onAddToCart }) {
       <section className="vetic-hero">
         <div className="container vetic-hero-grid">
           <div className="quick-grid-card">
-            <h3 className="mobile-grid-heading">AlphaTails Care Menu</h3>
-            <h2 className="our-service-heading">Our Service</h2>
-  <div className="our-service-copy">
-    <p>Gentle baths, hygiene trims, and full grooming for all coat types.Transparent breed-size pricing with live slot booking.</p>
+  <div className="our-service-header">
+    <span className="our-service-kicker">AlphaTails Care Menu</span>
+    <h2 className="our-service-heading">Our Service</h2>
+    <p className="our-service-subtext">
+      Gentle baths, hygiene trims &amp; full grooming with transparent breed-size pricing.
+    </p>
   </div>
-            <div className="quick-grid-3x3">
-              {QUICK_TILES.map((tile) => {
-                const Icon = tile.icon;
-                return (
-                  <Link key={tile.label} to={tile.to} className="quick-tile">
-                    <div className="quick-tile-box">
-                      <span className={`quick-badge tone-${tile.badgeTone}`}>{tile.badge}</span>
-                      <div className="quick-icon-circle">
-                        <Icon size={26} strokeWidth={1.9} />
-                      </div>
-                    </div>
-                    <span className="quick-tile-label">{tile.label}</span>
-                  </Link>
-                );
-              })}
+
+  <div className="quick-grid-3x3">
+    {QUICK_TILES.map((tile) => {
+      const Icon = tile.icon;
+      return (
+        <Link key={tile.label} to={tile.to} className="quick-tile">
+          <div className="quick-tile-box">
+            <span className={`quick-badge tone-${tile.badgeTone}`}>{tile.badge}</span>
+            <div className="quick-icon-circle">
+              <Icon size={26} strokeWidth={1.9} />
             </div>
           </div>
+          <span className="quick-tile-label">{tile.label}</span>
+        </Link>
+      );
+    })}
+  </div>
+</div>
 
           <div className="hero-bento">
             <div className="hero-bento-top">

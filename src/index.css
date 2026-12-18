@@ -1013,3 +1013,139 @@ th {
     min-height: 340px;
   }
 }
+
+/* --- Full Vetic-Style Homepage Sections --- */
+.trust-strip {
+  background: var(--brand);
+  color: #ffffff;
+  padding: 22px 0;
+}
+
+.trust-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  text-align: center;
+}
+
+.trust-item strong {
+  display: block;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.trust-item span {
+  font-size: 0.85rem;
+  color: rgba(224, 247, 250, 0.92);
+}
+
+.service-pillar-card .service-list {
+  list-style: none;
+  display: grid;
+  gap: 9px;
+  margin: 12px 0 20px;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.service-pillar-card .service-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.service-pillar-card .service-list svg {
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.price-preview-card h4 {
+  font-size: 1.04rem;
+}
+
+.studio-banner {
+  background: var(--brand-light);
+  border: 1px solid rgba(0, 121, 107, 0.18);
+  border-radius: 22px;
+  padding: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.studio-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  margin-top: 12px;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.studio-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-meta svg {
+  color: var(--brand);
+  flex-shrink: 0;
+}
+
+.faq-list {
+  display: grid;
+  gap: 12px;
+}
+
+.faq-item {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.faq-trigger {
+  width: 100%;
+  padding: 16px 20px;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.faq-item.open .faq-trigger {
+  background: var(--brand-light);
+  color: var(--brand);
+}
+
+.faq-item.open .faq-trigger svg {
+  transform: rotate(180deg);
+}
+
+.faq-answer {
+  padding: 14px 20px 18px;
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+
+@media (max-width: 900px) {
+  .trust-strip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-meta {
+    grid-template-columns: 1fr;
+  }
+}

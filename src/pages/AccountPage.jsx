@@ -1,0 +1,232 @@
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { User, LogOut, Calendar, ShoppingBag, ArrowRight } from 'lucide-react';
+import { authLogin, authSignup, authMe, formatINR } from '../api.js';
+
+export default function AccountPage({ user, token, onAuthSuccess, onLogout }) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectPath = searchParams.get('redirect') || '/';
+
+  const [mode, setMode] = useState('login');
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [history, setHistory] = useState({ orders: [], bookings: [] });
+
+  useEffect(() => {
+    if (token && user) {
+      authMe(token)
+        .then((res) => setHistory({ orders: res.orders || [], bookings: res.bookings || [] }))
+        .catch(() => {});
+    }
+  }, [token, user]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      if (mode === 'login') {
+        const res = await authLogin({ email: form.email, password: form.password });
+        // If admin email is entered, redirect straight to /admin without logging into public page
+        if (res.isAdmin && res.redirectTo) {
+          if (!res.requiresPin && form.password) {
+            sessionStorage.setItem('at_admin_pin', form.password);
+          }
+          navigate(res.redirectTo, { replace: true });
+          return;
+        }
+        onAuthSuccess(res.token, res.user);
+        navigate(redirectPath, { replace: true });
+      } else {
+        const res = await authSignup(form);
+        onAuthSuccess(res.token, res.user);
+        navigate(redirectPath, { replace: true });
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (user && token) {
+    return (
+      <section className="section">
+        <div className="container">
+          <div className="card" style={{ marginBottom: 24, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div className="card-icon" style={{ marginBottom: 0 }}><User size={22} /></div>
+              <div>
+                <h2 style={{ fontSize: '1.35rem' }}>{user.name}</h2>
+                <p className="muted" style={{ fontSize: '0.9rem' }}>{user.email} • {user.phone}</p>
+              </div>
+            </div>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onLogout}>
+              <LogOut size={15} /> Log Out
+            </button>
+          </div>
+
+          <div className="grid-2" style={{ alignItems: 'start' }}>
+            <div className="card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <Calendar size={18} color="#00796B" />
+                <h3>My Appointments ({history.bookings.length})</h3>
+              </div>
+              {history.bookings.length === 0 ? (
+                <div>
+                  <p className="muted" style={{ marginBottom: 12 }}>You haven't booked a grooming slot yet.</p>
+                  <Link to="/appointment" className="btn btn-primary btn-sm">
+                    Book a Slot <ArrowRight size={14} />
+                  </Link>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {history.bookings.map((b) => (
+                    <div key={b.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <strong>{b.serviceName} ({b.size})</strong>
+                        <span className={`badge badge-${b.status}`}>{b.status}</span>
+                      </div>
+                      <div className="muted" style={{ fontSize: '0.84rem', marginTop: 4 }}>
+                        {b.petName} • {b.date} at {b.timeSlot} • <strong>{formatINR(b.price)}</strong>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <ShoppingBag size={18} color="#00796B" />
+                <h3>My Orders ({history.orders.length})</h3>
+              </div>
+              {history.orders.length === 0 ? (
+                <div>
+                  <p className="muted" style={{ marginBottom: 12 }}>You haven't placed any store orders yet.</p>
+                  <Link to="/shop" className="btn btn-primary btn-sm">
+                    Browse Shop <ArrowRight size={14} />
+                  </Link>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 10 }}>
+                  {history.orders.map((o) => (
+                    <div key={o.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <strong>{o.id}</strong>
+                        <span className={`badge badge-${o.status}`}>{o.status}</span>
+                      </div>
+                      <div className="muted" style={{ fontSize: '0.84rem', marginTop: 4 }}>
+                        {o.items.map((it) => `${it.name} ×${it.qty}`).join(', ')}
+                      </div>
+                      <div style={{ marginTop: 4, fontWeight: 700, color: 'var(--brand)' }}>
+                        {formatINR(o.total)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="section">
+      <div className="container" style={{ maxWidth: 460 }}>
+        <div className="card" style={{ padding: 28 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <div className="card-icon" style={{ marginBottom: 0 }}><User size={22} /></div>
+            <div>
+              <h2 style={{ fontSize: '1.35rem' }}>{mode === 'login' ? 'Welcome Back' : 'Create Account'}</h2>
+              <p className="muted" style={{ fontSize: '0.86rem' }}>
+                {mode === 'login'
+                  ? 'Log in to place orders or book grooming slots.'
+                  : 'Sign up once for fast orders and appointment booking.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="tabs" style={{ marginBottom: 18 }}>
+            <button
+              type="button"
+              className={`tab-btn ${mode === 'login' ? 'active' : ''}`}
+              onClick={() => { setMode('login'); setError(''); }}
+            >
+              Log In
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${mode === 'signup' ? 'active' : ''}`}
+              onClick={() => { setMode('signup'); setError(''); }}
+            >
+              Sign Up
+            </button>
+          </div>
+
+          {error && <div className="alert alert-error">{error}</div>}
+
+          <form onSubmit={handleSubmit}>
+            {mode === 'signup' && (
+              <>
+                <div className="form-group">
+                  <label>Full Name *</label>
+                  <input
+                    className="input"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="Your full name"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Phone Number *</label>
+                  <input
+                    className="input"
+                    required
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    placeholder="+91 98765 43210"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="form-group">
+              <label>Email Address *</label>
+              <input
+                type="email"
+                className="input"
+                required
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="you@example.com"
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Password *</label>
+              <input
+                type="password"
+                className="input"
+                required
+                minLength={mode === 'signup' ? 6 : 1}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
+              {submitting ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
-  PawPrint, ShoppingBag, Menu, X, MapPin, Search, User,
-  ChevronDown, ShieldCheck, ArrowRight, Droplets, Scissors,
-  Sparkles, Home, Info, PhoneCall, Calendar, Phone
+  PawPrint, ShoppingBag, Menu, X, Search, User,
+  ArrowRight, Droplets, Scissors, Sparkles, Home,
+  Info, PhoneCall, Calendar, Phone
 } from 'lucide-react';
-
-const LOCATIONS = ['Near You', 'Bengaluru', 'Studio Visit', 'Store Pickup'];
 
 const DRAWER_ITEMS = [
   { title: 'Home', desc: 'AlphaTails studio & quick booking', icon: Home, to: '/' },
@@ -16,12 +14,11 @@ const DRAWER_ITEMS = [
   { title: 'Shop Essentials', desc: 'Food, shampoos, toys & accessories', icon: ShoppingBag, to: '/shop' },
   { title: 'About AlphaTails', desc: 'Sanitized studio & gentle care story', icon: Info, to: '/about' },
   { title: 'Contact Studio', desc: 'Hours, location & quick inquiry', icon: PhoneCall, to: '/contact' },
+  { title: 'My Account', desc: 'Sign in, orders & booked slots', icon: User, to: '/account' },
 ];
 
-export default function Layout({ children, cartCount, onOpenCart, settings }) {
+export default function Layout({ children, cartCount, onOpenCart, settings, user }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [location, setLocation] = useState('Near You');
-  const [locOpen, setLocOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
 
@@ -49,10 +46,10 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
 
   return (
     <div className="app-shell">
-      {/* Header (White crisp bar on Desktop/Tablet, Teal stacked bar with top-left hamburger on Mobile) */}
+      {/* Patterned Teal Header (Desktop, Tablet & Mobile) */}
       <header className="site-header-vetic">
         <div className="container header-vetic-inner">
-          {/* Top-Left Hamburger (shown on mobile/small tablet) */}
+          {/* Top-Left Hamburger (Mobile / Small Tablet) */}
           <button
             type="button"
             className="vetic-mobile-toggle"
@@ -69,37 +66,6 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
             </span>
             <span>{settings?.storeName || 'AlphaTails'}</span>
           </Link>
-
-          {/* Location Selector */}
-          <div className="loc-wrap">
-            <button
-              type="button"
-              className="loc-pill"
-              onClick={() => setLocOpen((v) => !v)}
-              aria-label="Select location"
-            >
-              <MapPin size={14} className="loc-pin-icon" />
-              <span>{location}</span>
-              <ChevronDown size={13} className="loc-chevron-icon" />
-            </button>
-            {locOpen && (
-              <div className="loc-dropdown" onMouseLeave={() => setLocOpen(false)}>
-                {LOCATIONS.map((loc) => (
-                  <button
-                    key={loc}
-                    type="button"
-                    className={`loc-option ${location === loc ? 'active' : ''}`}
-                    onClick={() => {
-                      setLocation(loc);
-                      setLocOpen(false);
-                    }}
-                  >
-                    {loc}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
 
           {/* Desktop/Tablet Search Bar */}
           <form className="header-search" onSubmit={handleSearch}>
@@ -121,7 +87,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
             <NavLink to="/contact" className="vetic-nav-link">Contact</NavLink>
           </nav>
 
-          {/* Action Icons */}
+          {/* Action Icons (Cart + Public Customer Account — NO Admin link!) */}
           <div className="vetic-actions">
             <button
               type="button"
@@ -133,12 +99,13 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
               {cartCount > 0 && <span className="icon-badge">{cartCount}</span>}
             </button>
             <Link
-              to="/admin"
-              className="icon-btn"
-              title="Admin Panel"
-              aria-label="Admin Panel"
+              to="/account"
+              className="icon-btn account-icon-btn"
+              title={user ? `Account (${user.name})` : 'Log In / Sign Up'}
+              aria-label={user ? 'My Account' : 'Log In / Sign Up'}
             >
               <User size={20} strokeWidth={2} />
+              {user && <span className="user-online-dot" />}
             </Link>
           </div>
         </div>
@@ -158,7 +125,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
         </div>
       </header>
 
-      {/* Mobile Left Slide-Over Drawer (Unique AlphaTails Style) */}
+      {/* Mobile Left Slide-Over Drawer */}
       {drawerOpen && (
         <div className="mobile-drawer-backdrop" onClick={closeDrawer}>
           <aside className="mobile-drawer-panel" onClick={(e) => e.stopPropagation()}>
@@ -210,6 +177,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
 
       <main style={{ flex: 1 }}>{children}</main>
 
+      {/* Public Footer — NO Admin link anywhere! */}
       <footer className="site-footer">
         <div className="container">
           <div className="footer-grid">
@@ -232,13 +200,14 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
                 <Link to="/appointment">Book Grooming</Link>
                 <Link to="/about">About Us</Link>
                 <Link to="/contact">Contact Studio</Link>
+                <Link to="/account">My Account</Link>
               </div>
             </div>
             <div>
               <h4>Visit & Support</h4>
               <div style={{ display: 'grid', gap: 6, fontSize: '0.9rem' }}>
                 <span>{settings?.phone || '+91 98765 43210'}</span>
-                <span>{settings?.email || 'hello@alphatails.in'}</span>
+                <span>{settings?.email || 'alphatails.support@gmail.com'}</span>
                 <span>{settings?.address || 'AlphaTails Pet Studio'}</span>
               </div>
             </div>
@@ -246,13 +215,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
 
           <div className="footer-bottom">
             <span>© {new Date().getFullYear()} AlphaTails.in. All rights reserved.</span>
-            <Link
-              to="/admin"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#E0F7FA' }}
-            >
-              <ShieldCheck size={16} />
-              Admin Panel
-            </Link>
+            <span>Gentle Grooming & Pet Essentials</span>
           </div>
         </div>
       </footer>
@@ -262,7 +225,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
         <Phone size={22} />
       </a>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (NO Admin tab!) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <NavLink to="/" end className="bottom-nav-item">
           <Home size={20} />
@@ -280,9 +243,9 @@ export default function Layout({ children, cartCount, onOpenCart, settings }) {
           <ShoppingBag size={20} />
           <span>Shop</span>
         </NavLink>
-        <NavLink to="/admin" className="bottom-nav-item">
+        <NavLink to="/account" className="bottom-nav-item">
           <User size={20} />
-          <span>Admin</span>
+          <span>Account</span>
         </NavLink>
       </nav>
     </div>

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, ShoppingBag } from 'lucide-react';
+import { Search, ShoppingBag, PawPrint } from 'lucide-react';
 import { formatINR } from '../api.js';
 
 export default function ShopPage({ products, onAddToCart }) {
@@ -77,6 +77,13 @@ export default function ShopPage({ products, onAddToCart }) {
             <div className="grid-3">
               {filtered.map((product) => (
                 <div key={product.id} className="card">
+                  <div className="product-image-wrap">
+                    {product.image ? (
+                      <img src={product.image} alt={product.name} className="product-image" />
+                    ) : (
+                      <PawPrint size={34} color="#00796B" opacity={0.45} />
+                    )}
+                  </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <span className="badge badge-teal">{product.category}</span>
                     <span className="muted" style={{ fontSize: '0.8rem' }}>

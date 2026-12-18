@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { X, Plus, Minus, Trash2, CheckCircle2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { X, Plus, Minus, Trash2, CheckCircle2, Lock, PawPrint } from 'lucide-react';
 import { createOrder, formatINR } from '../api.js';
 
-export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove, onClear, onOrderSuccess }) {
+export default function CartDrawer({ open, onClose, cart, user, authToken, onUpdateQty, onRemove, onClear, onOrderSuccess }) {
   const [form, setForm] = useState({
     customerName: '',
     phone: '',
@@ -14,6 +15,17 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
   const [error, setError] = useState('');
   const [placedOrder, setPlacedOrder] = useState(null);
 
+  useEffect(() => {
+    if (user) {
+      setForm((prev) => ({
+        ...prev,
+        customerName: prev.customerName || user.name || '',
+        phone: prev.phone || user.phone || '',
+        email: prev.email || user.email || '',
+      }));
+    }
+  }, [user]);
+
   if (!open) return null;
 
   const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
@@ -21,12 +33,19 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
   async function handleCheckout(e) {
     e.preventDefault();
     setError('');
+    if (!authToken || !user) {
+      setError('Please log in or sign up before placing an order.');
+      return;
+    }
     setSubmitting(true);
     try {
-      const order = await createOrder({
-        ...form,
-        items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
-      });
+      const order = await createOrder(
+        {
+          ...form,
+          items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
+        },
+        authToken
+      );
       setPlacedOrder(order);
       onClear();
       onOrderSuccess();
@@ -74,20 +93,25 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
                   style={{
                     border: '1px solid var(--border)',
                     borderRadius: 12,
-                    padding: 12,
+                    padding: 10,
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: 10,
                   }}
                 >
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.94rem' }}>{item.name}</strong>
-                    <span className="muted" style={{ fontSize: '0.85rem' }}>
-                      {formatINR(item.price)} × {item.qty}
-                    </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <div className="cart-thumb">
+                      {item.image ? <img src={item.image} alt={item.name} /> : <PawPrint size={18} color="#00796B" />}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ display: 'block', fontSize: '0.9rem' }}>{item.name}</strong>
+                      <span className="muted" style={{ fontSize: '0.82rem' }}>
+                        {formatINR(item.price)} × {item.qty}
+                      </span>
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
@@ -95,7 +119,7 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
                     >
                       <Minus size={14} />
                     </button>
-                    <span style={{ minWidth: 20, textAlign: 'center', fontWeight: 700 }}>{item.qty}</span>
+                    <span style={{ minWidth: 18, textAlign: 'center', fontWeight: 700 }}>{item.qty}</span>
                     <button
                       type="button"
                       className="btn btn-sm btn-outline"
@@ -131,67 +155,75 @@ export default function CartDrawer({ open, onClose, cart, onUpdateQty, onRemove,
               <span className="price-tag">{formatINR(total)}</span>
             </div>
 
-            {error && <div className="alert alert-error">{error}</div>}
-
-            <form onSubmit={handleCheckout}>
-              <h4 style={{ marginBottom: 12 }}>Delivery Details</h4>
-              <div className="form-group">
-                <label>Full Name *</label>
-                <input
-                  className="input"
-                  required
-                  value={form.customerName}
-                  onChange={(e) => setForm({ ...form, customerName: e.target.value })}
-                  placeholder="Your name"
-                />
-              </div>
-              <div className="form-group">
-                <label>Phone Number *</label>
-                <input
-                  className="input"
-                  required
-                  value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="+91 98765 43210"
-                />
-              </div>
-              <div className="form-group">
-                <label>Email</label>
-                <input
-                  className="input"
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  placeholder="you@example.com"
-                />
-              </div>
-              <div className="form-group">
-                <label>Delivery Address *</label>
-                <textarea
-                  className="textarea"
-                  rows={2}
-                  required
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  placeholder="House no, street, landmark, city"
-                />
-              </div>
-              <div className="form-group">
-                <label>Payment Method</label>
-                <select
-                  className="select"
-                  value={form.paymentMethod}
-                  onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
+            {!user ? (
+              <div className="alert alert-info" style={{ textAlign: 'center', padding: 18 }}>
+                <Lock size={22} color="#00796B" style={{ marginBottom: 6 }} />
+                <strong style={{ display: 'block', marginBottom: 6 }}>Login Required to Order</strong>
+                <p className="muted" style={{ fontSize: '0.86rem', marginBottom: 12 }}>
+                  Please log in to your account or sign up to complete your order.
+                </p>
+                <Link
+                  to="/account?redirect=/shop"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleClose}
                 >
-                  <option>Cash on Delivery</option>
-                  <option>UPI on Delivery</option>
-                  <option>Store Pickup</option>
-                </select>
+                  Log In / Sign Up
+                </Link>
               </div>
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
-                {submitting ? 'Placing Order...' : `Place Order (${formatINR(total)})`}
-              </button>
-            </form>
+            ) : (
+              <>
+                {error && <div className="alert alert-error">{error}</div>}
+                <form onSubmit={handleCheckout}>
+                  <h4 style={{ marginBottom: 12 }}>Delivery Details</h4>
+                  <div className="form-group">
+                    <label>Full Name *</label>
+                    <input
+                      className="input"
+                      required
+                      value={form.customerName}
+                      onChange={(e) => setForm({ ...form, customerName: e.target.value })}
+                      placeholder="Your name"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Phone Number *</label>
+                    <input
+                      className="input"
+                      required
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder="+91 98765 43210"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Delivery Address *</label>
+                    <textarea
+                      className="textarea"
+                      rows={2}
+                      required
+                      value={form.address}
+                      onChange={(e) => setForm({ ...form, address: e.target.value })}
+                      placeholder="House no, street, landmark, city"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Payment Method</label>
+                    <select
+                      className="select"
+                      value={form.paymentMethod}
+                      onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
+                    >
+                      <option>Cash on Delivery</option>
+                      <option>UPI on Delivery</option>
+                      <option>Store Pickup</option>
+                    </select>
+                  </div>
+                  <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
+                    {submitting ? 'Placing Order...' : `Place Order (${formatINR(total)})`}
+                  </button>
+                </form>
+              </>
+            )}
           </>
         )}
       </div>

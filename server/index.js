@@ -4,6 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDB, writeDB, generateId } from './db.js';
+import {
+  ADMIN_EMAIL,
+  hashPassword,
+  verifyPassword,
+  timingSafeEqual,
+  generateToken,
+  sanitizeUser,
+} from '../shared/auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -11,12 +19,28 @@ const PORT = Number(process.env.PORT || 3001);
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
+
+function ensureShape(db) {
+  if (!Array.isArray(db.users)) db.users = [];
+  if (!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
+  if (!db.settings.adminEmail) db.settings.adminEmail = ADMIN_EMAIL;
+  return db;
+}
+
+function getSessionUser(db, req) {
+  const token = req.header('x-auth-token') || '';
+  if (!token) return null;
+  const userId = db.sessions[token];
+  if (!userId) return null;
+  return db.users.find((u) => u.id === userId) || null;
+}
 
 async function requireAdmin(req, res, next) {
   const pin = req.header('x-admin-pin') || '';
-  const db = await readDB();
-  if (!pin || pin !== db.settings.adminPin) {
+  const db = ensureShape(await readDB());
+  const expected = process.env.ADMIN_PIN || db.settings.adminPin || '1234';
+  if (!pin || !timingSafeEqual(pin, expected)) {
     return res.status(401).json({ error: 'Invalid admin PIN' });
   }
   req.db = db;
@@ -25,14 +49,14 @@ async function requireAdmin(req, res, next) {
 
 // Public storefront data
 app.get('/api/storefront', async (_req, res) => {
-  const db = await readDB();
+  const db = ensureShape(await readDB());
   const bookedSlotsByDate = {};
   for (const b of db.bookings) {
     if (b.status === 'cancelled') continue;
     if (!bookedSlotsByDate[b.date]) bookedSlotsByDate[b.date] = [];
     bookedSlotsByDate[b.date].push(b.timeSlot);
   }
-  const { adminPin: _pin, ...publicSettings } = db.settings;
+  const { adminPin: _pin, adminEmail: _ae, ...publicSettings } = db.settings;
   res.json({
     settings: publicSettings,
     categories: [...db.categories].sort((a, b) => a.order - b.order),
@@ -45,47 +69,129 @@ app.get('/api/storefront', async (_req, res) => {
   });
 });
 
-// Create appointment booking
+// Auth: Signup
+app.post('/api/auth/signup', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const name = (req.body?.name || '').trim();
+  const email = (req.body?.email || '').trim().toLowerCase();
+  const phone = (req.body?.phone || '').trim();
+  const password = String(req.body?.password || '');
+  const adminEmail = (db.settings.adminEmail || ADMIN_EMAIL).toLowerCase();
+
+  if (!name || !email || !phone || password.length < 6) {
+    return res.status(400).json({ error: 'Name, email, phone, and password (6+ chars) are required.' });
+  }
+  if (email === adminEmail) {
+    return res.status(403).json({ error: 'This email is reserved. Please use the Login form.' });
+  }
+  if (db.users.some((u) => u.email === email)) {
+    return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+  }
+
+  const passwordHash = await hashPassword(password);
+  const user = {
+    id: generateId('USR'),
+    name,
+    email,
+    phone,
+    passwordHash,
+    createdAt: new Date().toISOString(),
+  };
+  const token = generateToken();
+  db.users.push(user);
+  db.sessions[token] = user.id;
+  await writeDB(db);
+  res.status(201).json({ token, user: sanitizeUser(user) });
+});
+
+// Auth: Login (Admin email redirects to /admin without logging into public page)
+app.post('/api/auth/login', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const email = (req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const adminEmail = (db.settings.adminEmail || ADMIN_EMAIL).toLowerCase();
+  const expectedPin = process.env.ADMIN_PIN || db.settings.adminPin || '1234';
+
+  if (!email) return res.status(400).json({ error: 'Please enter your email address.' });
+
+  if (email === adminEmail) {
+    if (!password) {
+      return res.json({ isAdmin: true, requiresPin: true, redirectTo: '/admin' });
+    }
+    if (!timingSafeEqual(password, expectedPin)) {
+      return res.status(401).json({ error: 'Incorrect admin credentials.' });
+    }
+    return res.json({ isAdmin: true, redirectTo: '/admin' });
+  }
+
+  if (!password) return res.status(400).json({ error: 'Please enter your password.' });
+  const user = db.users.find((u) => u.email === email);
+  if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  const token = generateToken();
+  db.sessions[token] = user.id;
+  await writeDB(db);
+  res.json({ token, user: sanitizeUser(user) });
+});
+
+// Auth: Me
+app.get('/api/auth/me', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) return res.status(401).json({ error: 'Not logged in.' });
+  const myOrders = db.orders.filter((o) => o.userId === user.id || (o.email && o.email.toLowerCase() === user.email));
+  const myBookings = db.bookings.filter((b) => b.userId === user.id || (b.email && b.email.toLowerCase() === user.email));
+  res.json({ user: sanitizeUser(user), orders: myOrders, bookings: myBookings });
+});
+
+// Auth: Logout
+app.post('/api/auth/logout', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const token = req.header('x-auth-token') || '';
+  if (token && db.sessions[token]) {
+    delete db.sessions[token];
+    await writeDB(db);
+  }
+  res.json({ ok: true });
+});
+
+// Protected: Create appointment booking
 app.post('/api/bookings', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) {
+    return res.status(401).json({ error: 'Please log in or sign up before booking a service slot.' });
+  }
+
   const { customerName, phone, email, petName, petBreed, serviceId, size, date, timeSlot, notes } = req.body || {};
-  if (!customerName?.trim() || !phone?.trim() || !petName?.trim() || !serviceId || !date || !timeSlot) {
+  if (!petName?.trim() || !serviceId || !date || !timeSlot) {
     return res.status(400).json({ error: 'Please fill in all required booking fields.' });
   }
 
-  const db = await readDB();
   const service = db.services.find((s) => s.id === serviceId && s.active !== false);
-  if (!service) {
-    return res.status(404).json({ error: 'Selected service is not available.' });
-  }
+  if (!service) return res.status(404).json({ error: 'Selected service is not available.' });
 
   const chosenSize = size || Object.keys(service.prices)[0];
   const price = service.prices[chosenSize];
-  if (typeof price !== 'number') {
-    return res.status(400).json({ error: 'Invalid pet size selected for this service.' });
-  }
-
-  if (db.schedule.blockedDates.includes(date)) {
-    return res.status(409).json({ error: 'This date is unavailable for bookings.' });
-  }
-  if (!db.schedule.timeSlots.includes(timeSlot)) {
-    return res.status(400).json({ error: 'Selected time slot does not exist.' });
-  }
+  if (typeof price !== 'number') return res.status(400).json({ error: 'Invalid pet size selected for this service.' });
+  if (db.schedule.blockedDates.includes(date)) return res.status(409).json({ error: 'This date is unavailable for bookings.' });
+  if (!db.schedule.timeSlots.includes(timeSlot)) return res.status(400).json({ error: 'Selected time slot does not exist.' });
   if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
     return res.status(409).json({ error: 'This time slot has been blocked by the studio.' });
   }
   const alreadyBooked = db.bookings.some(
     (b) => b.date === date && b.timeSlot === timeSlot && b.status !== 'cancelled'
   );
-  if (alreadyBooked) {
-    return res.status(409).json({ error: 'This time slot is already booked. Please choose another.' });
-  }
+  if (alreadyBooked) return res.status(409).json({ error: 'This time slot is already booked. Please choose another.' });
 
   const category = db.categories.find((c) => c.id === service.categoryId);
   const booking = {
     id: generateId('BK'),
-    customerName: customerName.trim(),
-    phone: phone.trim(),
-    email: (email || '').trim(),
+    userId: user.id,
+    customerName: (customerName || user.name).trim(),
+    phone: (phone || user.phone).trim(),
+    email: (email || user.email).trim().toLowerCase(),
     petName: petName.trim(),
     petBreed: (petBreed || '').trim(),
     serviceId: service.id,
@@ -105,8 +211,7 @@ app.post('/api/bookings', async (req, res) => {
   res.status(201).json(booking);
 });
 
-// Helper to deduct stock & create order
-function buildOrder(db, { source, customerName, phone, email, address, items, paymentMethod, status }) {
+function buildOrder(db, { source, userId, customerName, phone, email, address, items, paymentMethod, status }) {
   if (!Array.isArray(items) || items.length === 0) {
     return { error: 'Cart is empty.', statusCode: 400 };
   }
@@ -144,6 +249,7 @@ function buildOrder(db, { source, customerName, phone, email, address, items, pa
   const order = {
     id: generateId(source === 'offline' ? 'POS' : 'ORD'),
     source,
+    userId: userId || null,
     customerName: (customerName || 'Walk-in Customer').trim(),
     phone: (phone || '').trim(),
     email: (email || '').trim(),
@@ -159,26 +265,29 @@ function buildOrder(db, { source, customerName, phone, email, address, items, pa
   return { order };
 }
 
-// Create online e-commerce order
+// Protected: Create online e-commerce order
 app.post('/api/orders', async (req, res) => {
-  const { customerName, phone, email, address, items, paymentMethod } = req.body || {};
-  if (!customerName?.trim() || !phone?.trim() || !address?.trim()) {
-    return res.status(400).json({ error: 'Name, phone, and delivery address are required.' });
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) {
+    return res.status(401).json({ error: 'Please log in or sign up before placing an order.' });
   }
-  const db = await readDB();
+  const { customerName, phone, email, address, items, paymentMethod } = req.body || {};
+  if (!address?.trim()) {
+    return res.status(400).json({ error: 'Delivery address is required.' });
+  }
   const result = buildOrder(db, {
     source: 'online',
-    customerName,
-    phone,
-    email,
+    userId: user.id,
+    customerName: customerName || user.name,
+    phone: phone || user.phone,
+    email: (email || user.email).toLowerCase(),
     address,
     items,
     paymentMethod,
     status: 'pending',
   });
-  if (result.error) {
-    return res.status(result.statusCode).json({ error: result.error });
-  }
+  if (result.error) return res.status(result.statusCode).json({ error: result.error });
   await writeDB(db);
   res.status(201).json(result.order);
 });
@@ -189,7 +298,7 @@ app.post('/api/contact', async (req, res) => {
   if (!name?.trim() || !message?.trim()) {
     return res.status(400).json({ error: 'Name and message are required.' });
   }
-  const db = await readDB();
+  const db = ensureShape(await readDB());
   const entry = {
     id: generateId('MSG'),
     name: name.trim(),
@@ -206,8 +315,9 @@ app.post('/api/contact', async (req, res) => {
 // --- ADMIN ROUTES ---
 app.post('/api/admin/login', async (req, res) => {
   const { pin } = req.body || {};
-  const db = await readDB();
-  if (!pin || pin !== db.settings.adminPin) {
+  const db = ensureShape(await readDB());
+  const expected = process.env.ADMIN_PIN || db.settings.adminPin || '1234';
+  if (!pin || !timingSafeEqual(pin, expected)) {
     return res.status(401).json({ error: 'Incorrect admin PIN.' });
   }
   res.json({ ok: true });
@@ -227,9 +337,9 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
   });
 });
 
-// Inventory CRUD
+// Inventory CRUD (with image support)
 app.post('/api/admin/products', requireAdmin, async (req, res) => {
-  const { name, sku, category, price, stock, description, badge } = req.body || {};
+  const { name, sku, category, price, stock, image, description, badge } = req.body || {};
   if (!name?.trim() || Number(price) < 0 || Number(stock) < 0) {
     return res.status(400).json({ error: 'Valid product name, price, and stock are required.' });
   }
@@ -240,6 +350,7 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
     category: (category || 'General').trim(),
     price: Number(price),
     stock: Number(stock),
+    image: (image || '').trim(),
     description: (description || '').trim(),
     badge: (badge || '').trim(),
     active: true,
@@ -253,7 +364,7 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const product = req.db.products.find((p) => p.id === req.params.id);
   if (!product) return res.status(404).json({ error: 'Product not found.' });
 
-  const fields = ['name', 'sku', 'category', 'description', 'badge'];
+  const fields = ['name', 'sku', 'category', 'image', 'description', 'badge'];
   for (const f of fields) {
     if (req.body[f] !== undefined) product[f] = String(req.body[f]).trim();
   }
@@ -273,7 +384,6 @@ app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Offline Store Sales Inventory Input (POS)
 app.post('/api/admin/offline-sale', requireAdmin, async (req, res) => {
   const { customerName, phone, items, paymentMethod } = req.body || {};
   const result = buildOrder(req.db, {
@@ -284,14 +394,11 @@ app.post('/api/admin/offline-sale', requireAdmin, async (req, res) => {
     paymentMethod: paymentMethod || 'Store Cash / UPI',
     status: 'completed',
   });
-  if (result.error) {
-    return res.status(result.statusCode).json({ error: result.error });
-  }
+  if (result.error) return res.status(result.statusCode).json({ error: result.error });
   await writeDB(req.db);
   res.status(201).json(result.order);
 });
 
-// Orders status management
 app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const order = req.db.orders.find((o) => o.id === req.params.id);
   if (!order) return res.status(404).json({ error: 'Order not found.' });
@@ -300,8 +407,6 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   if (!['pending', 'processing', 'completed', 'cancelled'].includes(nextStatus)) {
     return res.status(400).json({ error: 'Invalid order status.' });
   }
-
-  // Restore inventory if cancelling an active order
   if (order.status !== 'cancelled' && nextStatus === 'cancelled') {
     for (const line of order.items) {
       const prod = req.db.products.find((p) => p.id === line.productId);
@@ -313,7 +418,6 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   res.json(order);
 });
 
-// Bookings status management
 app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
   const booking = req.db.bookings.find((b) => b.id === req.params.id);
   if (!booking) return res.status(404).json({ error: 'Booking not found.' });
@@ -327,7 +431,6 @@ app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
   res.json(booking);
 });
 
-// Category & Service Names / Prices management
 app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   const cat = req.db.categories.find((c) => c.id === req.params.id);
   if (!cat) return res.status(404).json({ error: 'Category not found.' });
@@ -391,7 +494,6 @@ app.delete('/api/admin/services/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Time slots & Day/Slot blocking management
 app.post('/api/admin/schedule/slots', requireAdmin, async (req, res) => {
   const slot = req.body?.slot?.trim();
   if (!slot) return res.status(400).json({ error: 'Time slot label is required.' });
@@ -432,7 +534,6 @@ app.post('/api/admin/schedule/block-slot', requireAdmin, async (req, res) => {
   res.json(req.db.schedule);
 });
 
-// Serve production Vite build if present
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
   app.get(/^(?!\/api).*/, (_req, res) => {

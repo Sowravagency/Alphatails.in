@@ -1510,3 +1510,126 @@ th {
     color: var(--brand);
   }
 }
+
+/* --- Bones, Fishes & Pet Toys Pattern Background (Total Website) --- */
+body {
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%2300796B' stroke-opacity='0.10' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- Bone --%3E%3Cg transform='translate(24,28) rotate(-22)'%3E%3Cpath d='M8 6h22M8 14h22'/%3E%3Ccircle cx='6' cy='5' r='4'/%3E%3Ccircle cx='6' cy='15' r='4'/%3E%3Ccircle cx='32' cy='5' r='4'/%3E%3Ccircle cx='32' cy='15' r='4'/%3E%3C/g%3E%3C!-- Fish --%3E%3Cg transform='translate(106,36) rotate(12)'%3E%3Cellipse cx='16' cy='10' rx='13' ry='7'/%3E%3Cpath d='M29 10l9-6v12z'/%3E%3Ccircle cx='10' cy='9' r='1.3' fill='%2300796B' fill-opacity='0.12'/%3E%3C/g%3E%3C!-- Toy Ball --%3E%3Cg transform='translate(118,116)'%3E%3Ccircle cx='14' cy='14' r='11'/%3E%3Cpath d='M5 10c6 4 12 4 18 0M5 18c6-4 12-4 18 0'/%3E%3C/g%3E%3C!-- Paw Toy / Print --%3E%3Cg transform='translate(28,118) rotate(18)' fill='%23023047' fill-opacity='0.055' stroke='none'%3E%3Ccircle cx='14' cy='17' r='6'/%3E%3Ccircle cx='7' cy='9' r='2.8'/%3E%3Ccircle cx='13' cy='6' r='2.8'/%3E%3Ccircle cx='20' cy='8' r='2.8'/%3E%3Ccircle cx='23' cy='14' r='2.6'/%3E%3C/g%3E%3C!-- Small Bone --%3E%3Cg transform='translate(78,84) rotate(35) scale(0.65)'%3E%3Cpath d='M8 6h22M8 14h22'/%3E%3Ccircle cx='6' cy='5' r='4'/%3E%3Ccircle cx='6' cy='15' r='4'/%3E%3Ccircle cx='32' cy='5' r='4'/%3E%3Ccircle cx='32' cy='15' r='4'/%3E%3C/g%3E%3C!-- Small Fish --%3E%3Cg transform='translate(68,144) rotate(-18) scale(0.65)'%3E%3Cellipse cx='16' cy='10' rx='13' ry='7'/%3E%3Cpath d='M29 10l9-6v12z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+/* Make white & tinted sections softly let the pattern breathe */
+.vetic-hero {
+  background: transparent;
+}
+
+.section {
+  background: transparent;
+}
+
+.section-tint {
+  background-color: rgba(224, 247, 250, 0.72);
+}
+
+/* --- Rich Patterned Teal Header (Desktop, Tablet & Mobile) --- */
+.site-header-vetic {
+  background-color: var(--brand);
+  background-image:
+    linear-gradient(120deg, rgba(0, 92, 81, 0.92) 0%, rgba(0, 121, 107, 0.92) 60%, rgba(2, 48, 71, 0.88) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80' viewBox='0 0 120 80'%3E%3Cg fill='none' stroke='%23E0F7FA' stroke-opacity='0.14' stroke-width='1.8'%3E%3Ccircle cx='20' cy='24' r='5'/%3E%3Ccircle cx='20' cy='52' r='4'/%3E%3Cellipse cx='78' cy='28' rx='10' ry='5'/%3E%3Cpath d='M88 28l7-4v8z'/%3E%3Cpath d='M52 56h16M52 62h16'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: cover, 120px 80px;
+  border-bottom: none;
+  box-shadow: 0 4px 18px rgba(2, 48, 71, 0.16);
+}
+
+.vetic-logo {
+  color: #ffffff;
+}
+
+.vetic-logo-mark {
+  background: #ffffff;
+  color: var(--brand);
+}
+
+.header-search input {
+  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 2px 8px rgba(2, 48, 71, 0.1);
+}
+
+.vetic-nav-link {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.vetic-nav-link:hover,
+.vetic-nav-link.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.icon-btn {
+  color: #ffffff;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.icon-badge {
+  background: #ffffff;
+  color: var(--brand);
+}
+
+.account-icon-btn {
+  position: relative;
+}
+
+.user-online-dot {
+  position: absolute;
+  bottom: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #69f0ae;
+  border: 1.5px solid var(--brand);
+}
+
+/* --- Product Images --- */
+.product-image-wrap {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  background: var(--brand-light);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  margin-bottom: 14px;
+  border: 1px solid rgba(0, 121, 107, 0.1);
+}
+
+.product-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cart-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--brand-light);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.cart-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

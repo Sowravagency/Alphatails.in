@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Routes, Route } from 'react-router-dom';
-import { fetchStorefront } from './api.js';
+import { fetchStorefront, authMe, authLogout } from './api.js';
 import Layout from './components/Layout.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import HomePage from './pages/HomePage.jsx';
@@ -8,12 +8,15 @@ import ShopPage from './pages/ShopPage.jsx';
 import AppointmentPage from './pages/AppointmentPage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
 import ContactPage from './pages/ContactPage.jsx';
+import AccountPage from './pages/AccountPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 
 export default function App() {
   const [data, setData] = useState(null);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem('at_user_token') || '');
+  const [currentUser, setCurrentUser] = useState(null);
 
   const loadStorefront = useCallback(async () => {
     try {
@@ -27,6 +30,35 @@ export default function App() {
   useEffect(() => {
     loadStorefront();
   }, [loadStorefront]);
+
+  useEffect(() => {
+    if (!authToken) {
+      setCurrentUser(null);
+      return;
+    }
+    authMe(authToken)
+      .then((res) => setCurrentUser(res.user))
+      .catch(() => {
+        localStorage.removeItem('at_user_token');
+        setAuthToken('');
+        setCurrentUser(null);
+      });
+  }, [authToken]);
+
+  function handleAuthSuccess(token, user) {
+    localStorage.setItem('at_user_token', token);
+    setAuthToken(token);
+    setCurrentUser(user);
+  }
+
+  async function handleLogout() {
+    if (authToken) {
+      await authLogout(authToken).catch(() => {});
+    }
+    localStorage.removeItem('at_user_token');
+    setAuthToken('');
+    setCurrentUser(null);
+  }
 
   function handleAddToCart(product) {
     setCart((prev) => {
@@ -68,13 +100,35 @@ export default function App() {
               cartCount={cartCount}
               onOpenCart={() => setCartOpen(true)}
               settings={data?.settings}
+              user={currentUser}
             >
               <Routes>
                 <Route path="/" element={<HomePage data={data} onAddToCart={handleAddToCart} />} />
                 <Route path="/shop" element={<ShopPage products={data?.products} onAddToCart={handleAddToCart} />} />
-                <Route path="/appointment" element={<AppointmentPage data={data} onBookingSuccess={loadStorefront} />} />
+                <Route
+                  path="/appointment"
+                  element={
+                    <AppointmentPage
+                      data={data}
+                      user={currentUser}
+                      authToken={authToken}
+                      onBookingSuccess={loadStorefront}
+                    />
+                  }
+                />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/contact" element={<ContactPage settings={data?.settings} />} />
+                <Route
+                  path="/account"
+                  element={
+                    <AccountPage
+                      user={currentUser}
+                      token={authToken}
+                      onAuthSuccess={handleAuthSuccess}
+                      onLogout={handleLogout}
+                    />
+                  }
+                />
               </Routes>
             </Layout>
           }
@@ -85,6 +139,8 @@ export default function App() {
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         cart={cart}
+        user={currentUser}
+        authToken={authToken}
         onUpdateQty={handleUpdateQty}
         onRemove={handleRemoveFromCart}
         onClear={() => setCart([])}

@@ -1,4 +1,12 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
+import {
+  ADMIN_EMAIL,
+  hashPassword,
+  verifyPassword,
+  timingSafeEqual,
+  generateToken,
+  sanitizeUser,
+} from '../../shared/auth.js';
 
 const KV_KEY = 'alphatails_db';
 const LOGIN_ATTEMPT_LIMIT = 5;
@@ -19,24 +27,20 @@ function jsonResponse(data, status = 200) {
   });
 }
 
-function timingSafeEqual(a, b) {
-  const strA = String(a || '');
-  const strB = String(b || '');
-  const len = Math.max(strA.length, strB.length);
-  let diff = strA.length ^ strB.length;
-  for (let i = 0; i < len; i++) {
-    diff |= (strA.charCodeAt(i) || 0) ^ (strB.charCodeAt(i) || 0);
-  }
-  return diff === 0;
+function ensureShape(db) {
+  if (!Array.isArray(db.users)) db.users = [];
+  if (!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
+  if (!db.settings) db.settings = structuredClone(DEFAULT_DATA.settings);
+  if (!db.settings.adminEmail) db.settings.adminEmail = ADMIN_EMAIL;
+  return db;
 }
 
 async function checkLoginRateLimit(env, ip) {
   const key = `ratelimit_login:${ip}`;
   const now = Date.now();
-  let record = env.ALPHATAILS_KV
+  const record = env.ALPHATAILS_KV
     ? await env.ALPHATAILS_KV.get(key, 'json')
     : memoryAttempts.get(key);
-
   if (record && now - record.firstAt < LOGIN_WINDOW_MS && record.count >= LOGIN_ATTEMPT_LIMIT) {
     return false;
   }
@@ -49,13 +53,11 @@ async function recordFailedLogin(env, ip) {
   let record = env.ALPHATAILS_KV
     ? await env.ALPHATAILS_KV.get(key, 'json')
     : memoryAttempts.get(key);
-
   if (!record || now - record.firstAt >= LOGIN_WINDOW_MS) {
     record = { count: 1, firstAt: now };
   } else {
     record.count += 1;
   }
-
   if (env.ALPHATAILS_KV) {
     await env.ALPHATAILS_KV.put(key, JSON.stringify(record), { expirationTtl: 900 });
   } else {
@@ -65,24 +67,19 @@ async function recordFailedLogin(env, ip) {
 
 async function clearFailedLogin(env, ip) {
   const key = `ratelimit_login:${ip}`;
-  if (env.ALPHATAILS_KV) {
-    await env.ALPHATAILS_KV.delete(key);
-  } else {
-    memoryAttempts.delete(key);
-  }
+  if (env.ALPHATAILS_KV) await env.ALPHATAILS_KV.delete(key);
+  else memoryAttempts.delete(key);
 }
 
 async function readKV(env) {
-  if (!env.ALPHATAILS_KV) {
-    return structuredClone(DEFAULT_DATA);
-  }
+  if (!env.ALPHATAILS_KV) return ensureShape(structuredClone(DEFAULT_DATA));
   const raw = await env.ALPHATAILS_KV.get(KV_KEY, 'json');
   if (!raw) {
-    const seed = structuredClone(DEFAULT_DATA);
+    const seed = ensureShape(structuredClone(DEFAULT_DATA));
     await env.ALPHATAILS_KV.put(KV_KEY, JSON.stringify(seed));
     return seed;
   }
-  return raw;
+  return ensureShape(raw);
 }
 
 async function writeKV(env, data) {
@@ -96,7 +93,19 @@ function getExpectedPin(env, db) {
   return env.ADMIN_PIN || db.settings.adminPin || '1234';
 }
 
-function buildOrder(db, { source, customerName, phone, email, address, items, paymentMethod, status }) {
+function getAdminEmail(db) {
+  return (db.settings?.adminEmail || ADMIN_EMAIL).toLowerCase();
+}
+
+function getSessionUser(db, request) {
+  const token = request.headers.get('x-auth-token') || '';
+  if (!token) return null;
+  const userId = db.sessions[token];
+  if (!userId) return null;
+  return db.users.find((u) => u.id === userId) || null;
+}
+
+function buildOrder(db, { source, userId, customerName, phone, email, address, items, paymentMethod, status }) {
   if (!Array.isArray(items) || items.length === 0) {
     return { error: 'Cart is empty.', statusCode: 400 };
   }
@@ -134,6 +143,7 @@ function buildOrder(db, { source, customerName, phone, email, address, items, pa
   const order = {
     id: generateId(source === 'offline' ? 'POS' : 'ORD'),
     source,
+    userId: userId || null,
     customerName: (customerName || 'Walk-in Customer').trim(),
     phone: (phone || '').trim(),
     email: (email || '').trim(),
@@ -170,7 +180,7 @@ export async function onRequest(context) {
         if (!bookedSlotsByDate[b.date]) bookedSlotsByDate[b.date] = [];
         bookedSlotsByDate[b.date].push(b.timeSlot);
       }
-      const { adminPin: _pin, ...publicSettings } = db.settings;
+      const { adminPin: _pin, adminEmail: _ae, ...publicSettings } = db.settings;
       return jsonResponse({
         settings: publicSettings,
         categories: [...db.categories].sort((a, b) => a.order - b.order),
@@ -180,10 +190,105 @@ export async function onRequest(context) {
       });
     }
 
-    // Public: Bookings
+    // Auth: Signup (blocks admin email)
+    if (method === 'POST' && route === '/auth/signup') {
+      const name = (body.name || '').trim();
+      const email = (body.email || '').trim().toLowerCase();
+      const phone = (body.phone || '').trim();
+      const password = String(body.password || '');
+
+      if (!name || !email || !phone || password.length < 6) {
+        return jsonResponse({ error: 'Name, email, phone, and a password of at least 6 characters are required.' }, 400);
+      }
+      if (email === getAdminEmail(db)) {
+        return jsonResponse({ error: 'This email is reserved. Please use the Login form.' }, 403);
+      }
+      if (db.users.some((u) => u.email === email)) {
+        return jsonResponse({ error: 'An account with this email already exists. Please log in.' }, 409);
+      }
+
+      const passwordHash = await hashPassword(password);
+      const user = {
+        id: generateId('USR'),
+        name,
+        email,
+        phone,
+        passwordHash,
+        createdAt: new Date().toISOString(),
+      };
+      const token = generateToken();
+      db.users.push(user);
+      db.sessions[token] = user.id;
+      await writeKV(env, db);
+      return jsonResponse({ token, user: sanitizeUser(user) }, 201);
+    }
+
+    // Auth: Login (Admin email redirects to /admin without public login)
+    if (method === 'POST' && route === '/auth/login') {
+      const email = (body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!email) {
+        return jsonResponse({ error: 'Please enter your email address.' }, 400);
+      }
+
+      // Admin email NEVER logs into the public page
+      if (email === getAdminEmail(db)) {
+        if (!password) {
+          return jsonResponse({ isAdmin: true, requiresPin: true, redirectTo: '/admin' });
+        }
+        const allowed = await checkLoginRateLimit(env, clientIp);
+        if (!allowed) {
+          return jsonResponse({ error: 'Too many failed attempts. Please wait 15 minutes.' }, 429);
+        }
+        if (!timingSafeEqual(password, getExpectedPin(env, db))) {
+          await recordFailedLogin(env, clientIp);
+          return jsonResponse({ error: 'Incorrect admin credentials.' }, 401);
+        }
+        await clearFailedLogin(env, clientIp);
+        return jsonResponse({ isAdmin: true, redirectTo: '/admin' });
+      }
+
+      if (!password) {
+        return jsonResponse({ error: 'Please enter your password.' }, 400);
+      }
+      const user = db.users.find((u) => u.email === email);
+      if (!user || !(await verifyPassword(password, user.passwordHash))) {
+        return jsonResponse({ error: 'Invalid email or password.' }, 401);
+      }
+      const token = generateToken();
+      db.sessions[token] = user.id;
+      await writeKV(env, db);
+      return jsonResponse({ token, user: sanitizeUser(user) });
+    }
+
+    // Auth: Current user + history
+    if (method === 'GET' && route === '/auth/me') {
+      const user = getSessionUser(db, request);
+      if (!user) return jsonResponse({ error: 'Not logged in.' }, 401);
+      const myOrders = db.orders.filter((o) => o.userId === user.id || (o.email && o.email.toLowerCase() === user.email));
+      const myBookings = db.bookings.filter((b) => b.userId === user.id || (b.email && b.email.toLowerCase() === user.email));
+      return jsonResponse({ user: sanitizeUser(user), orders: myOrders, bookings: myBookings });
+    }
+
+    // Auth: Logout
+    if (method === 'POST' && route === '/auth/logout') {
+      const token = request.headers.get('x-auth-token') || '';
+      if (token && db.sessions[token]) {
+        delete db.sessions[token];
+        await writeKV(env, db);
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    // Protected: Bookings (must be logged in)
     if (method === 'POST' && route === '/bookings') {
+      const user = getSessionUser(db, request);
+      if (!user) {
+        return jsonResponse({ error: 'Please log in or sign up before booking a service slot.' }, 401);
+      }
+
       const { customerName, phone, email, petName, petBreed, serviceId, size, date, timeSlot, notes } = body;
-      if (!customerName?.trim() || !phone?.trim() || !petName?.trim() || !serviceId || !date || !timeSlot) {
+      if (!petName?.trim() || !serviceId || !date || !timeSlot) {
         return jsonResponse({ error: 'Please fill in all required booking fields.' }, 400);
       }
       const service = db.services.find((s) => s.id === serviceId && s.active !== false);
@@ -205,9 +310,10 @@ export async function onRequest(context) {
       const category = db.categories.find((c) => c.id === service.categoryId);
       const booking = {
         id: generateId('BK'),
-        customerName: customerName.trim(),
-        phone: phone.trim(),
-        email: (email || '').trim(),
+        userId: user.id,
+        customerName: (customerName || user.name).trim(),
+        phone: (phone || user.phone).trim(),
+        email: (email || user.email).trim().toLowerCase(),
         petName: petName.trim(),
         petBreed: (petBreed || '').trim(),
         serviceId: service.id,
@@ -226,17 +332,22 @@ export async function onRequest(context) {
       return jsonResponse(booking, 201);
     }
 
-    // Public: Orders
+    // Protected: Online Orders (must be logged in)
     if (method === 'POST' && route === '/orders') {
+      const user = getSessionUser(db, request);
+      if (!user) {
+        return jsonResponse({ error: 'Please log in or sign up before placing an order.' }, 401);
+      }
       const { customerName, phone, email, address, items, paymentMethod } = body;
-      if (!customerName?.trim() || !phone?.trim() || !address?.trim()) {
-        return jsonResponse({ error: 'Name, phone, and delivery address are required.' }, 400);
+      if (!address?.trim()) {
+        return jsonResponse({ error: 'Delivery address is required.' }, 400);
       }
       const result = buildOrder(db, {
         source: 'online',
-        customerName,
-        phone,
-        email,
+        userId: user.id,
+        customerName: customerName || user.name,
+        phone: phone || user.phone,
+        email: (email || user.email).toLowerCase(),
         address,
         items,
         paymentMethod,
@@ -302,7 +413,7 @@ export async function onRequest(context) {
       }
 
       if (method === 'POST' && route === '/admin/products') {
-        const { name, sku, category, price, stock, description, badge } = body;
+        const { name, sku, category, price, stock, image, description, badge } = body;
         if (!name?.trim() || Number(price) < 0 || Number(stock) < 0) {
           return jsonResponse({ error: 'Valid product name, price, and stock are required.' }, 400);
         }
@@ -313,6 +424,7 @@ export async function onRequest(context) {
           category: (category || 'General').trim(),
           price: Number(price),
           stock: Number(stock),
+          image: (image || '').trim(),
           description: (description || '').trim(),
           badge: (badge || '').trim(),
           active: true,
@@ -328,7 +440,7 @@ export async function onRequest(context) {
         if (method === 'PUT') {
           const product = db.products.find((p) => p.id === prodId);
           if (!product) return jsonResponse({ error: 'Product not found.' }, 404);
-          for (const f of ['name', 'sku', 'category', 'description', 'badge']) {
+          for (const f of ['name', 'sku', 'category', 'image', 'description', 'badge']) {
             if (body[f] !== undefined) product[f] = String(body[f]).trim();
           }
           if (body.price !== undefined) product.price = Math.max(0, Number(body.price));

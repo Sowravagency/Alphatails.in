@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Calendar, Clock, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { Calendar, Clock, CheckCircle2, AlertTriangle, Lock } from 'lucide-react';
 import { createBooking, formatINR } from '../api.js';
 
 function todayISO() {
@@ -11,7 +11,7 @@ function todayISO() {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export default function AppointmentPage({ data, onBookingSuccess }) {
+export default function AppointmentPage({ data, user, authToken, onBookingSuccess }) {
   const [searchParams] = useSearchParams();
   const categories = data?.categories || [];
   const services = data?.services || [];
@@ -57,6 +57,17 @@ export default function AppointmentPage({ data, onBookingSuccess }) {
   const selectedService = services.find((s) => s.id === selectedServiceId);
 
   useEffect(() => {
+    if (user) {
+      setForm((prev) => ({
+        ...prev,
+        customerName: prev.customerName || user.name || '',
+        phone: prev.phone || user.phone || '',
+        email: prev.email || user.email || '',
+      }));
+    }
+  }, [user]);
+
+  useEffect(() => {
     if (selectedService) {
       const keys = Object.keys(selectedService.prices);
       if (!keys.includes(selectedSize)) {
@@ -74,19 +85,26 @@ export default function AppointmentPage({ data, onBookingSuccess }) {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (!user || !authToken) {
+      setError('Please log in or sign up before booking a service slot.');
+      return;
+    }
     if (!selectedService || !selectedSize || !date || !timeSlot) {
       setError('Please select a service, size, date, and available time slot.');
       return;
     }
     setSubmitting(true);
     try {
-      const booking = await createBooking({
-        ...form,
-        serviceId: selectedService.id,
-        size: selectedSize,
-        date,
-        timeSlot,
-      });
+      const booking = await createBooking(
+        {
+          ...form,
+          serviceId: selectedService.id,
+          size: selectedSize,
+          date,
+          timeSlot,
+        },
+        authToken
+      );
       setConfirmedBooking(booking);
       setTimeSlot('');
       setForm({ customerName: '', phone: '', email: '', petName: '', petBreed: '', notes: '' });
@@ -282,7 +300,19 @@ export default function AppointmentPage({ data, onBookingSuccess }) {
 
               {error && <div className="alert alert-error">{error}</div>}
 
-              <form onSubmit={handleSubmit}>
+              {!user ? (
+                <div className="alert alert-info" style={{ textAlign: 'center', padding: 18, marginBottom: 0 }}>
+                  <Lock size={22} color="#00796B" style={{ marginBottom: 6 }} />
+                  <strong style={{ display: 'block', marginBottom: 6 }}>Login Required to Book</strong>
+                  <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 12 }}>
+                    Please log in to your account or sign up to confirm your grooming time slot.
+                  </p>
+                  <Link to="/account?redirect=/appointment" className="btn btn-primary btn-sm">
+                    Log In / Sign Up
+                  </Link>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit}>
                 <div className="grid-2" style={{ gap: 12 }}>
                   <div className="form-group">
                     <label>Pet Parent Name *</label>
@@ -359,6 +389,7 @@ export default function AppointmentPage({ data, onBookingSuccess }) {
                   {submitting ? 'Confirming...' : `Confirm Booking (${formatINR(chosenPrice)})`}
                 </button>
               </form>
+              )}
             </div>
           </div>
         </div>

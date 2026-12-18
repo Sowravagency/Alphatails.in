@@ -21,16 +21,45 @@ export function fetchStorefront() {
   return apiRequest('/api/storefront');
 }
 
-export function createBooking(payload) {
-  return apiRequest('/api/bookings', {
+export function authSignup(payload) {
+  return apiRequest('/api/auth/signup', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export function createOrder(payload) {
+export function authLogin(payload) {
+  return apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function authMe(token) {
+  return apiRequest('/api/auth/me', {
+    headers: { 'x-auth-token': token },
+  });
+}
+
+export function authLogout(token) {
+  return apiRequest('/api/auth/logout', {
+    method: 'POST',
+    headers: { 'x-auth-token': token },
+  });
+}
+
+export function createBooking(payload, token) {
+  return apiRequest('/api/bookings', {
+    method: 'POST',
+    headers: token ? { 'x-auth-token': token } : {},
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createOrder(payload, token) {
   return apiRequest('/api/orders', {
     method: 'POST',
+    headers: token ? { 'x-auth-token': token } : {},
     body: JSON.stringify(payload),
   });
 }

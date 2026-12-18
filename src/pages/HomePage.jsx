@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   Droplets, ShieldPlus, Scissors, Ear, Sparkles, Sun, Heart,
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
-  Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2
+  Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';
 import { formatINR } from '../api.js';
 
@@ -249,6 +249,13 @@ export default function HomePage({ data, onAddToCart }) {
           <div className="grid-3">
             {products.map((product) => (
               <div key={product.id} className="card">
+                <div className="product-image-wrap">
+                  {product.image ? (
+                    <img src={product.image} alt={product.name} className="product-image" />
+                  ) : (
+                    <PawPrint size={34} color="#00796B" opacity={0.45} />
+                  )}
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <span className="badge badge-teal">{product.category}</span>
                   <span className="muted" style={{ fontSize: '0.78rem' }}>

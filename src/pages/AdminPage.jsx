@@ -21,8 +21,30 @@ export default function AdminPage({ onStorefrontRefresh }) {
   const [notice, setNotice] = useState('');
 
   // Inventory form
-  const [newProd, setNewProd] = useState({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', description: '', badge: '' });
+  const [newProd, setNewProd] = useState({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' });
   const [editingProd, setEditingProd] = useState(null);
+
+  function handleImageUpload(file, isEditing) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const max = 480;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        if (isEditing) setEditingProd((prev) => ({ ...prev, image: dataUrl }));
+        else setNewProd((prev) => ({ ...prev, image: dataUrl }));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
 
   // Offline POS form
   const [posItems, setPosItems] = useState([{ productId: '', qty: 1 }]);
@@ -362,7 +384,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         body: JSON.stringify(newProd),
                       }),
                       'Product added to inventory!'
-                    ).then(() => setNewProd({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', description: '', badge: '' }));
+                    ).then(() => setNewProd({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' }));
                   }
                 }}
               >
@@ -435,6 +457,36 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         : setNewProd({ ...newProd, description: e.target.value })}
                     />
                   </div>
+                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                    <label>Product Image (Paste URL or Upload Photo)</label>
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <input
+                        className="input"
+                        style={{ flex: 1, minWidth: 220 }}
+                        placeholder="https://example.com/product.jpg (or upload below)"
+                        value={editingProd ? (editingProd.image || '') : newProd.image}
+                        onChange={(e) => editingProd
+                          ? setEditingProd({ ...editingProd, image: e.target.value })
+                          : setNewProd({ ...newProd, image: e.target.value })}
+                      />
+                      <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                        Upload Image
+                        <input
+                          type="file"
+                          accept="image/*"
+                          hidden
+                          onChange={(e) => handleImageUpload(e.target.files?.[0], Boolean(editingProd))}
+                        />
+                      </label>
+                      {(editingProd ? editingProd.image : newProd.image) && (
+                        <img
+                          src={editingProd ? editingProd.image : newProd.image}
+                          alt="Preview"
+                          style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }}
+                        />
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 10 }}>
                   <button type="submit" className="btn btn-primary btn-sm">
@@ -464,8 +516,19 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   {products.map((p) => (
                     <tr key={p.id}>
                       <td>
-                        <strong>{p.name}</strong>
-                        <div className="muted" style={{ fontSize: '0.78rem' }}>{p.sku}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          {p.image && (
+                            <img
+                              src={p.image}
+                              alt={p.name}
+                              style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--border)' }}
+                            />
+                          )}
+                          <div>
+                            <strong>{p.name}</strong>
+                            <div className="muted" style={{ fontSize: '0.78rem' }}>{p.sku}</div>
+                          </div>
+                        </div>
                       </td>
                       <td>{p.category}</td>
                       <td><strong>{formatINR(p.price)}</strong></td>

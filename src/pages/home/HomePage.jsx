@@ -72,7 +72,7 @@ export default function HomePage({ data, onAddToCart }) {
         <div className="container vetic-hero-grid">
           <div className="quick-grid-card">
             <h3 className="mobile-grid-heading">AlphaTails Care Menu</h3>
-            <h2 className="Our-Services-heading">Our Services</h2>
+            <h2 className="our-service-heading">Our Service</h2>
             <div className="quick-grid-3x3">
               {QUICK_TILES.map((tile) => {
                 const Icon = tile.icon;

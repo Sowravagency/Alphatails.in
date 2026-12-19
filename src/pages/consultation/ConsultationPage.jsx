@@ -211,7 +211,7 @@ export default function ConsultationPage({ data, user, authToken, onBookingSucce
                       required
                       value={form.phone}
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="+91 98765 43210"
+                      placeholder="+91 86392 15804"
                     />
                   </div>
                 </div>

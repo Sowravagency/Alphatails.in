@@ -51,14 +51,30 @@ export default function ContactPage({ settings }) {
                 <div className="card-icon" style={{ marginBottom: 0 }}><Phone size={20} /></div>
                 <div>
                   <strong>Phone / WhatsApp</strong>
-                  <p className="muted">{settings?.phone || '+91 98765 43210'}</p>
+                  <p className="muted">
+                    <a
+                      href={`tel:${(settings?.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 86392 15804').replace(/\s+/g, '')}`}
+                      style={{ color: 'var(--brand)', fontWeight: 600 }}
+                    >
+                      {settings?.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 86392 15804'}
+                    </a>
+                  </p>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                 <div className="card-icon" style={{ marginBottom: 0 }}><Mail size={20} /></div>
                 <div>
                   <strong>Email</strong>
-                  <p className="muted">{settings?.email || 'hello@alphatails.in'}</p>
+                  <p className="muted">
+                    <a
+                      href="https://mail.google.com/mail/?view=cm&fs=1&to=alphatails.support%40gmail.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: 'var(--brand)', fontWeight: 600 }}
+                    >
+                      alphatails.support@gmail.com
+                    </a>
+                  </p>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
@@ -95,7 +111,7 @@ export default function ContactPage({ settings }) {
                   className="input"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="+91 98765 43210"
+                  placeholder="+91 86392 15804"
                 />
               </div>
               <div className="form-group">

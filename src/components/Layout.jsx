@@ -44,7 +44,11 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
     setDrawerOpen(false);
   }
 
-  const phoneHref = `tel:${(settings?.phone || '+919876543210').replace(/\s+/g, '')}`;
+  const rawPhone = settings?.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 86392 15804';
+  const phoneHref = `tel:${rawPhone.replace(/\s+/g, '')}`;
+  const supportEmail = settings?.email && settings.email !== 'hello@alphatails.in' ? settings.email : 'alphatails.support@gmail.com';
+  const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(supportEmail)}`;
+  const instaHref = 'https://www.instagram.com/sowravagency?knvt=MWdodzhpMmlheWNsaA==';
 
   return (
     <div className="app-shell">
@@ -210,15 +214,17 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
             <div>
               <h4>Visit & Support</h4>
               <div style={{ display: 'grid', gap: 6, fontSize: '0.9rem' }}>
-                <span>{settings?.phone || '+91 86392 15804'}</span>
-                <span>{settings?.email || 'alphatails.support@gmail.com'}</span>
+                <a href={phoneHref}>{rawPhone}</a>
+                <a href={gmailHref} target="_blank" rel="noopener noreferrer">{supportEmail}</a>
                 <span>{settings?.address || 'AlphaTails Pet Studio'}</span>
               </div>
             </div>
           </div>
 
           <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} Sow-Ra-V Digital Solutions. All rights reserved.</span>
+            <a href={instaHref} target="_blank" rel="noopener noreferrer" style={{ color: '#E0F7FA' }}>
+              © {new Date().getFullYear()} sow-ra-v digital solution. All rights reserved.
+            </a>
             <span>Gentle Grooming & Pet Essentials</span>
           </div>
         </div>

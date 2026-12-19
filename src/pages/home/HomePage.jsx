@@ -154,45 +154,40 @@ export default function HomePage({ data, onAddToCart }) {
           </div>
 
           <div className="grid-3">
-            <div className="card service-pillar-card">
-              <div className="card-icon"><Droplets size={22} /></div>
-              <h3>1. Bathing</h3>
-              <ul className="service-list">
-                <li><CheckCircle2 size={15} /> Bathing & Drying: <strong>₹499 – ₹799</strong></li>
-                <li><CheckCircle2 size={15} /> Medicated / Premium Bath: <strong>₹699 – ₹999</strong></li>
-                <li><CheckCircle2 size={15} /> Small, Medium, Large & Extra Large</li>
-              </ul>
-              <Link to="/appointment?category=bathing" className="btn btn-primary btn-sm" style={{ marginTop: 'auto' }}>
-                Book Bathing <ArrowRight size={15} />
-              </Link>
-            </div>
-
-            <div className="card service-pillar-card">
-              <div className="card-icon"><Scissors size={22} /></div>
-              <h3>2. Nails & Sanitary Cuts</h3>
-              <ul className="service-list">
-                <li><CheckCircle2 size={15} /> Nails Cutting & Filing: <strong>₹300</strong></li>
-                <li><CheckCircle2 size={15} /> Ear Cleaning: <strong>₹200</strong></li>
-                <li><CheckCircle2 size={15} /> Sanitary Cut: <strong>₹300</strong></li>
-                <li><CheckCircle2 size={15} /> Sanitary + Face Cut: <strong>₹500</strong></li>
-              </ul>
-              <Link to="/appointment?category=nails-sanitary" className="btn btn-primary btn-sm" style={{ marginTop: 'auto' }}>
-                Book Hygiene <ArrowRight size={15} />
-              </Link>
-            </div>
-
-            <div className="card service-pillar-card">
-              <div className="card-icon"><Sparkles size={22} /></div>
-              <h3>3. Full Grooming</h3>
-              <ul className="service-list">
-                <li><CheckCircle2 size={15} /> Zero / Plain / Summer / Puppy Cuts</li>
-                <li><CheckCircle2 size={15} /> Premium & Teddy Bear Styling</li>
-                <li><CheckCircle2 size={15} /> Anesthesia + Grooming: <strong>₹2,499+</strong></li>
-              </ul>
-              <Link to="/appointment?category=grooming" className="btn btn-primary btn-sm" style={{ marginTop: 'auto' }}>
-                Book Grooming <ArrowRight size={15} />
-              </Link>
-            </div>
+            {(data?.categories || []).map((cat, idx) => {
+              const catServices = (data?.services || []).filter((s) => s.categoryId === cat.id);
+              const Icon = idx === 0 ? Droplets : idx === 1 ? Scissors : Sparkles;
+              return (
+                <div key={cat.id} className="card service-pillar-card">
+                  <div className="card-icon"><Icon size={22} /></div>
+                  <h3>{idx + 1}. {cat.name}</h3>
+                  <ul className="service-list">
+                    {catServices.slice(0, 4).map((srv) => {
+                      const vals = Object.values(srv.prices || {});
+                      const min = vals.length ? Math.min(...vals) : 0;
+                      const max = vals.length ? Math.max(...vals) : 0;
+                      return (
+                        <li key={srv.id}>
+                          <CheckCircle2 size={15} />
+                          <span>
+                            {srv.name}:{' '}
+                            <strong>
+                              {min === max ? formatINR(min) : `₹${min.toLocaleString('en-IN')} – ₹${max.toLocaleString('en-IN')}`}
+                            </strong>
+                          </span>
+                        </li>
+                      );
+                    })}
+                    {catServices.length === 0 && (
+                      <li className="muted">{cat.description || 'New category — add services from Admin Panel.'}</li>
+                    )}
+                  </ul>
+                  <Link to={`/appointment?category=${cat.id}`} className="btn btn-primary btn-sm" style={{ marginTop: 'auto' }}>
+                    Book {cat.name} <ArrowRight size={15} />
+                  </Link>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>

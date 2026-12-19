@@ -3,6 +3,7 @@ import { Routes, Route } from 'react-router-dom';
 import { fetchStorefront, authMe, authLogout } from './api.js';
 import Layout from './components/Layout.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
+import AuthModal from './components/AuthModal.jsx';
 import HomePage from './pages/home/HomePage.jsx';
 import ShopPage from './pages/shop/ShopPage.jsx';
 import AppointmentPage from './pages/appointment/AppointmentPage.jsx';
@@ -17,6 +18,7 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('at_user_token') || '');
   const [currentUser, setCurrentUser] = useState(null);
+  const [authModal, setAuthModal] = useState({ open: false, title: '', subtitle: '' });
 
   const loadStorefront = useCallback(async () => {
     try {
@@ -113,6 +115,7 @@ export default function App() {
                       user={currentUser}
                       authToken={authToken}
                       onBookingSuccess={loadStorefront}
+                      onRequireAuth={(opts) => setAuthModal({ open: true, ...opts })}
                     />
                   }
                 />
@@ -145,6 +148,15 @@ export default function App() {
         onRemove={handleRemoveFromCart}
         onClear={() => setCart([])}
         onOrderSuccess={loadStorefront}
+        onRequireAuth={(opts) => setAuthModal({ open: true, ...opts })}
+      />
+
+      <AuthModal
+        open={authModal.open}
+        title={authModal.title}
+        subtitle={authModal.subtitle}
+        onClose={() => setAuthModal({ open: false, title: '', subtitle: '' })}
+        onAuthSuccess={handleAuthSuccess}
       />
     </>
   );

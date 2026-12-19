@@ -1,5 +1,5 @@
 import "../styles/layout.css";
-import FestivalDecor, { FestivalGreetingBar } from "./FestivalDecor.jsx";
+import FestivalDecor, { FestivalGreetingBar } from "../festivals/FestivalDecor.jsx";
 import { useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {

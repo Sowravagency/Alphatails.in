@@ -1,0 +1,182 @@
+/* Lightweight GPU-only Festival Decorations (zero JS loops, zero external images) */
+.festival-layer {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  overflow: hidden;
+}
+
+.festival-greeting-bar {
+  position: relative;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 7px 14px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.festival-greeting-christmas {
+  background: linear-gradient(90deg, #8b1e2d 0%, #145a32 50%, #8b1e2d 100%);
+  color: #fff8e7;
+  border-bottom: 2px solid #f4c430;
+}
+
+.festival-greeting-newyear {
+  background: linear-gradient(90deg, #023047 0%, #1d3557 50%, #023047 100%);
+  color: #ffd54f;
+  border-bottom: 2px solid #ffd54f;
+}
+
+.festival-greeting-diwali {
+  background: linear-gradient(90deg, #7f2b0a 0%, #c45d00 50%, #7f2b0a 100%);
+  color: #fff3c4;
+  border-bottom: 2px solid #ffb300;
+}
+
+.festival-greeting-holi {
+  background: linear-gradient(90deg, #c2185b 0%, #00796b 35%, #f57c00 70%, #5e35b1 100%);
+  color: #ffffff;
+}
+
+/* Twinkling String Lights */
+.festival-lights {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  height: 16px;
+  width: 100%;
+}
+
+.festival-bulb {
+  width: 10px;
+  height: 12px;
+  border-radius: 50% 50% 60% 60%;
+  animation: bulbTwinkle 2s infinite alternate ease-in-out;
+  will-change: opacity, transform;
+}
+
+.bulb-0 { background: #e53935; box-shadow: 0 0 6px #e53935; animation-delay: 0s; }
+.bulb-1 { background: #ffd54f; box-shadow: 0 0 6px #ffd54f; animation-delay: 0.5s; }
+.bulb-2 { background: #43a047; box-shadow: 0 0 6px #43a047; animation-delay: 1s; }
+.bulb-3 { background: #e0f7fa; box-shadow: 0 0 6px #e0f7fa; animation-delay: 1.5s; }
+
+@keyframes bulbTwinkle {
+  0% { opacity: 0.45; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1.08); }
+}
+
+/* Falling Snow / Sparkles (GPU transform only) */
+.festival-particle {
+  position: absolute;
+  top: -24px;
+  user-select: none;
+  will-change: transform, opacity;
+  animation-name: festivalFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.particle-christmas {
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 0 5px rgba(0, 121, 107, 0.35);
+}
+
+.particle-newyear { color: #f4b400; }
+.particle-diwali { color: #ff9800; }
+.particle-holi { opacity: 0.78; }
+
+@keyframes festivalFall {
+  0% { transform: translate3d(0, -24px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.92; }
+  88% { opacity: 0.85; }
+  100% { transform: translate3d(24px, 104vh, 0) rotate(300deg); opacity: 0; }
+}
+
+/* Christmas Hats, Reindeer & Jingle Bells Ornaments */
+.fest-bell-inline {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  transform-origin: top center;
+  animation: gentleSway 2.6s ease-in-out infinite alternate;
+}
+
+.fest-corner {
+  position: fixed;
+  pointer-events: none;
+  z-index: 73;
+  opacity: 0.92;
+  filter: drop-shadow(0 4px 10px rgba(2, 48, 71, 0.16));
+}
+
+.fest-reindeer-left {
+  left: 14px;
+  bottom: 14px;
+  width: 68px;
+  height: 68px;
+  animation: gentleBob 3.6s ease-in-out infinite alternate;
+}
+
+.fest-hat-topright {
+  right: 16px;
+  top: 28px;
+  width: 44px;
+  height: 44px;
+  transform: rotate(14deg);
+  animation: gentleSway 3.2s ease-in-out infinite alternate;
+}
+
+.fest-bell-bottomright {
+  right: 18px;
+  bottom: 18px;
+  width: 46px;
+  height: 46px;
+  transform-origin: top center;
+  animation: gentleSway 2.9s ease-in-out infinite alternate;
+}
+
+@keyframes gentleSway {
+  0% { transform: rotate(-7deg); }
+  100% { transform: rotate(7deg); }
+}
+
+@keyframes gentleBob {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, -6px, 0); }
+}
+
+/* Keep mobile clean and uncluttered */
+@media (max-width: 820px) {
+  .fest-reindeer-left {
+    width: 46px;
+    height: 46px;
+    left: 8px;
+    bottom: 72px;
+  }
+  .fest-bell-bottomright {
+    display: none;
+  }
+  .fest-hat-topright {
+    width: 32px;
+    height: 32px;
+    top: 44px;
+    right: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festival-particle,
+  .festival-bulb,
+  .fest-bell-inline,
+  .fest-reindeer-left,
+  .fest-hat-topright,
+  .fest-bell-bottomright {
+    animation: none;
+  }
+}

@@ -1,4 +1,5 @@
 import "../styles/layout.css";
+import FestivalDecor, { FestivalGreetingBar } from "./FestivalDecor.jsx";
 import { useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
@@ -52,6 +53,8 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
 
   return (
     <div className="app-shell">
+      <FestivalDecor />
+      <FestivalGreetingBar />
       {/* Patterned Teal Header (Desktop, Tablet & Mobile) */}
       <header className="site-header-vetic">
         <div className="container header-vetic-inner">

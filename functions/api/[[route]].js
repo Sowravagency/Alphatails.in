@@ -504,14 +504,40 @@ export async function onRequest(context) {
         return jsonResponse(booking);
       }
 
-      const catMatch = route.match(/^\/admin\/categories\/([^/]+)$/);
-      if (catMatch && method === 'PUT') {
-        const cat = db.categories.find((c) => c.id === catMatch[1]);
-        if (!cat) return jsonResponse({ error: 'Category not found.' }, 404);
-        if (body.name !== undefined) cat.name = String(body.name).trim();
-        if (body.description !== undefined) cat.description = String(body.description).trim();
+      if (method === 'POST' && route === '/admin/categories') {
+        const name = String(body.name || '').trim();
+        const description = String(body.description || '').trim();
+        if (!name) return jsonResponse({ error: 'Category name is required.' }, 400);
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
+        const id = db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
+        const maxOrder = db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
+        const cat = { id, name, description, order: maxOrder + 1 };
+        db.categories.push(cat);
         await writeKV(env, db);
-        return jsonResponse(cat);
+        return jsonResponse(cat, 201);
+      }
+
+      const catMatch = route.match(/^\/admin\/categories\/([^/]+)$/);
+      if (catMatch) {
+        const catId = catMatch[1];
+        if (method === 'PUT') {
+          const cat = db.categories.find((c) => c.id === catId);
+          if (!cat) return jsonResponse({ error: 'Category not found.' }, 404);
+          if (body.name !== undefined) cat.name = String(body.name).trim();
+          if (body.description !== undefined) cat.description = String(body.description).trim();
+          await writeKV(env, db);
+          return jsonResponse(cat);
+        }
+        if (method === 'DELETE') {
+          if (db.services.some((s) => s.categoryId === catId)) {
+            return jsonResponse({ error: 'Remove or reassign services in this category before deleting it.' }, 409);
+          }
+          const idx = db.categories.findIndex((c) => c.id === catId);
+          if (idx === -1) return jsonResponse({ error: 'Category not found.' }, 404);
+          db.categories.splice(idx, 1);
+          await writeKV(env, db);
+          return jsonResponse({ ok: true });
+        }
       }
 
       if (method === 'POST' && route === '/admin/services') {

@@ -431,6 +431,19 @@ app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
   res.json(booking);
 });
 
+app.post('/api/admin/categories', requireAdmin, async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const description = String(req.body?.description || '').trim();
+  if (!name) return res.status(400).json({ error: 'Category name is required.' });
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
+  const id = req.db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
+  const maxOrder = req.db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
+  const cat = { id, name, description, order: maxOrder + 1 };
+  req.db.categories.push(cat);
+  await writeDB(req.db);
+  res.status(201).json(cat);
+});
+
 app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   const cat = req.db.categories.find((c) => c.id === req.params.id);
   if (!cat) return res.status(404).json({ error: 'Category not found.' });
@@ -438,6 +451,17 @@ app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   if (req.body.description !== undefined) cat.description = String(req.body.description).trim();
   await writeDB(req.db);
   res.json(cat);
+});
+
+app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
+  if (req.db.services.some((s) => s.categoryId === req.params.id)) {
+    return res.status(409).json({ error: 'Remove or reassign services in this category before deleting it.' });
+  }
+  const idx = req.db.categories.findIndex((c) => c.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Category not found.' });
+  req.db.categories.splice(idx, 1);
+  await writeDB(req.db);
+  res.json({ ok: true });
 });
 
 app.post('/api/admin/services', requireAdmin, async (req, res) => {

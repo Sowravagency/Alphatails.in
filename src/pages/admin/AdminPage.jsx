@@ -53,6 +53,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
 
   // Services & Pricing editing
   const [editingService, setEditingService] = useState(null);
+  const [newCategory, setNewCategory] = useState({ name: '', description: '' });
   const [newService, setNewService] = useState({
     categoryId: 'bathing',
     name: '',
@@ -675,7 +676,40 @@ export default function AdminPage({ onStorefrontRefresh }) {
         {tab === 'services' && (
           <div style={{ display: 'grid', gap: 22 }}>
             <div className="card">
-              <h3 style={{ marginBottom: 12 }}>Category Names</h3>
+              <h3 style={{ marginBottom: 12 }}>Manage Categories (Add, Rename, Delete)</h3>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runAndReload(
+                    () => adminRequest(pin, '/api/admin/categories', {
+                      method: 'POST',
+                      body: JSON.stringify(newCategory),
+                    }),
+                    `Category "${newCategory.name}" added!`
+                  ).then(() => setNewCategory({ name: '', description: '' }));
+                }}
+                style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}
+              >
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 180 }}
+                  required
+                  placeholder="New category name (e.g. Spa & Massage)"
+                  value={newCategory.name}
+                  onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
+                />
+                <input
+                  className="input"
+                  style={{ flex: 1.4, minWidth: 200 }}
+                  placeholder="Short description (optional)"
+                  value={newCategory.description}
+                  onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })}
+                />
+                <button type="submit" className="btn btn-primary btn-sm">
+                  <Plus size={15} /> Add Category
+                </button>
+              </form>
+
               <div className="grid-3" style={{ gap: 12 }}>
                 {categories.map((c) => (
                   <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
@@ -697,7 +731,22 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         }}
                       />
                     </div>
-                    <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        title="Delete category"
+                        onClick={() =>
+                          runAndReload(
+                            () => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }),
+                            `Category "${c.name}" deleted.`
+                          )
+                        }
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

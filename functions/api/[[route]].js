@@ -32,6 +32,12 @@ function ensureShape(db) {
   if (!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
   if (!db.settings) db.settings = structuredClone(DEFAULT_DATA.settings);
   if (!db.settings.adminEmail) db.settings.adminEmail = ADMIN_EMAIL;
+  if (!db.settings.siteImages) {
+    db.settings.siteImages = structuredClone(DEFAULT_DATA.settings.siteImages);
+  }
+  if (!db.settings.promoBanner) {
+    db.settings.promoBanner = structuredClone(DEFAULT_DATA.settings.promoBanner);
+  }
   return db;
 }
 
@@ -511,14 +517,38 @@ export async function onRequest(context) {
         return jsonResponse(booking);
       }
 
+      if (method === 'PUT' && route === '/admin/settings/media') {
+        if (body.siteImages && typeof body.siteImages === 'object') {
+          db.settings.siteImages = {
+            ...db.settings.siteImages,
+            ...Object.fromEntries(
+              Object.entries(body.siteImages).map(([k, v]) => [k, String(v || '').trim()])
+            ),
+          };
+        }
+        if (body.promoBanner && typeof body.promoBanner === 'object') {
+          db.settings.promoBanner = {
+            enabled: Boolean(body.promoBanner.enabled),
+            image: String(body.promoBanner.image || '').trim(),
+            productId: String(body.promoBanner.productId || '').trim(),
+          };
+        }
+        await writeKV(env, db);
+        return jsonResponse({
+          siteImages: db.settings.siteImages,
+          promoBanner: db.settings.promoBanner,
+        });
+      }
+
       if (method === 'POST' && route === '/admin/categories') {
         const name = String(body.name || '').trim();
         const description = String(body.description || '').trim();
+        const image = String(body.image || '').trim();
         if (!name) return jsonResponse({ error: 'Category name is required.' }, 400);
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
         const id = db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
         const maxOrder = db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
-        const cat = { id, name, description, order: maxOrder + 1 };
+        const cat = { id, name, description, image, order: maxOrder + 1 };
         db.categories.push(cat);
         await writeKV(env, db);
         return jsonResponse(cat, 201);
@@ -532,6 +562,7 @@ export async function onRequest(context) {
           if (!cat) return jsonResponse({ error: 'Category not found.' }, 404);
           if (body.name !== undefined) cat.name = String(body.name).trim();
           if (body.description !== undefined) cat.description = String(body.description).trim();
+          if (body.image !== undefined) cat.image = String(body.image).trim();
           await writeKV(env, db);
           return jsonResponse(cat);
         }

@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck, LogOut, Calendar, ShoppingBag, Package,
-  Store, Scissors, Clock, Plus, Trash2, Lock, Unlock, ArrowLeft
+  Store, Scissors, Clock, Plus, Trash2, Lock, Unlock, ArrowLeft, Image as ImageIcon
 } from 'lucide-react';
 import { adminRequest, formatINR } from '../../api.js';
 
@@ -66,10 +66,55 @@ export default function AdminPage({ onStorefrontRefresh }) {
   const [newSlotLabel, setNewSlotLabel] = useState('');
   const [manageDate, setManageDate] = useState(todayISO());
 
+  // Site Media & Offer Banner
+  const [siteImagesForm, setSiteImagesForm] = useState({
+    studioRoom: '/images/studio-room.jpg',
+    dogBath: '/images/dog-bath.jpg',
+    vetPets: '/images/vet-pets.jpg',
+    doctorPhoto: '/images/vet-pets.jpg',
+    catBathing: '/images/dog-bath.jpg',
+    catNailsSanitary: '/images/studio-room.jpg',
+    catGrooming: '/images/vet-pets.jpg',
+  });
+  const [promoBannerForm, setPromoBannerForm] = useState({
+    enabled: false,
+    image: '',
+    productId: '',
+  });
+
+  function compressAndSet(file, maxDim, callback) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        callback(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   const loadAdmin = useCallback(async (activePin) => {
     try {
       const res = await adminRequest(activePin, '/api/admin/overview');
       setData(res);
+      if (res.settings?.siteImages) {
+        setSiteImagesForm((prev) => ({ ...prev, ...res.settings.siteImages }));
+      }
+      if (res.settings?.promoBanner) {
+        setPromoBannerForm({
+          enabled: Boolean(res.settings.promoBanner.enabled),
+          image: res.settings.promoBanner.image || '',
+          productId: res.settings.promoBanner.productId || '',
+        });
+      }
       setAuthed(true);
       setError('');
     } catch (err) {
@@ -228,6 +273,9 @@ export default function AdminPage({ onStorefrontRefresh }) {
           </button>
           <button type="button" className={`tab-btn ${tab === 'slots' ? 'active' : ''}`} onClick={() => setTab('slots')}>
             <Clock size={15} style={{ marginRight: 6 }} /> Slots & Blocking
+          </button>
+          <button type="button" className={`tab-btn ${tab === 'media' ? 'active' : ''}`} onClick={() => setTab('media')}>
+            <ImageIcon size={15} style={{ marginRight: 6 }} /> Site Media & Banner
           </button>
         </div>
 
@@ -1074,6 +1122,198 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   </>
                 );
               })()}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 7: SITE MEDIA & OFFER BANNER */}
+        {tab === 'media' && (
+          <div style={{ display: 'grid', gap: 22 }}>
+            {/* Offer / Advertising Banner */}
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+                <div>
+                  <h3>Homepage Offer / Advertising Banner</h3>
+                  <p className="muted" style={{ fontSize: '0.88rem' }}>
+                    Displays an image-only promotional banner on the Home page. Clicking it redirects customers straight to the linked product.
+                  </p>
+                </div>
+                <label className="toggle-pill">
+                  <input
+                    type="checkbox"
+                    checked={promoBannerForm.enabled}
+                    onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  />
+                  <span>{promoBannerForm.enabled ? 'Banner: ON' : 'Banner: OFF'}</span>
+                </label>
+              </div>
+
+              <div className="grid-2" style={{ gap: 14 }}>
+                <div className="form-group">
+                  <label>Banner Image (Paste URL or Upload)</label>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 200 }}
+                      placeholder="https://example.com/offer-banner.jpg"
+                      value={promoBannerForm.image}
+                      onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, image: e.target.value }))}
+                    />
+                    <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                      Upload Banner
+                      <input
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(e) =>
+                          compressAndSet(e.target.files?.[0], 1200, (url) =>
+                            setPromoBannerForm((prev) => ({ ...prev, image: url }))
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Redirect to Product When Clicked</label>
+                  <select
+                    className="select"
+                    value={promoBannerForm.productId}
+                    onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, productId: e.target.value }))}
+                  >
+                    <option value="">-- Select Product --</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({formatINR(p.price)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {promoBannerForm.image && (
+                <div style={{ margin: '8px 0 16px' }}>
+                  <span className="muted" style={{ display: 'block', fontSize: '0.82rem', marginBottom: 6 }}>
+                    Live Banner Preview (image only, no text overlay):
+                  </span>
+                  <img
+                    src={promoBannerForm.image}
+                    alt="Promo banner preview"
+                    style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 14, border: '1px solid var(--border)' }}
+                  />
+                </div>
+              )}
+
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() =>
+                    runAndReload(
+                      () =>
+                        adminRequest(pin, '/api/admin/settings/media', {
+                          method: 'PUT',
+                          body: JSON.stringify({
+                            siteImages: siteImagesForm,
+                            promoBanner: promoBannerForm,
+                          }),
+                        }),
+                      'Banner settings saved!'
+                    )
+                  }
+                >
+                  Save Banner & Site Images
+                </button>
+              </div>
+            </div>
+
+            {/* Site-Wide Non-Shop Images */}
+            <div className="card">
+              <h3 style={{ marginBottom: 8 }}>Website Images (Excluding Shop Products)</h3>
+              <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 16 }}>
+                Update hero photos, category card images, and the doctor consultation photo without touching code.
+              </p>
+
+              <div className="grid-2" style={{ gap: 16 }}>
+                {[
+                  { key: 'studioRoom', label: 'Hero Top-Left: Studio Room Photo', def: '/images/studio-room.jpg' },
+                  { key: 'dogBath', label: 'Hero Top-Right: Dog Bath Photo', def: '/images/dog-bath.jpg' },
+                  { key: 'vetPets', label: 'Hero Main Banner: Care & Pets Photo', def: '/images/vet-pets.jpg' },
+                  { key: 'doctorPhoto', label: 'Consultation Page: Doctor Photo', def: '/images/vet-pets.jpg' },
+                  { key: 'catBathing', label: 'Home Card: Bathing Category Image', def: '/images/dog-bath.jpg' },
+                  { key: 'catNailsSanitary', label: 'Home Card: Nails & Sanitary Image', def: '/images/studio-room.jpg' },
+                  { key: 'catGrooming', label: 'Home Card: Grooming Category Image', def: '/images/vet-pets.jpg' },
+                ].map((slot) => (
+                  <div key={slot.key} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+                    <label style={{ display: 'block', fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>
+                      {slot.label}
+                    </label>
+                    {siteImagesForm[slot.key] && (
+                      <img
+                        src={siteImagesForm[slot.key]}
+                        alt={slot.label}
+                        style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 10, marginBottom: 10, border: '1px solid var(--border)' }}
+                      />
+                    )}
+                    <input
+                      className="input"
+                      style={{ marginBottom: 8 }}
+                      value={siteImagesForm[slot.key] || ''}
+                      onChange={(e) =>
+                        setSiteImagesForm((prev) => ({ ...prev, [slot.key]: e.target.value }))
+                      }
+                      placeholder={slot.def}
+                    />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                        Upload Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          hidden
+                          onChange={(e) =>
+                            compressAndSet(e.target.files?.[0], 900, (url) =>
+                              setSiteImagesForm((prev) => ({ ...prev, [slot.key]: url }))
+                            )
+                          }
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() =>
+                          setSiteImagesForm((prev) => ({ ...prev, [slot.key]: slot.def }))
+                        }
+                      >
+                        Reset Default
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ marginTop: 18 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() =>
+                    runAndReload(
+                      () =>
+                        adminRequest(pin, '/api/admin/settings/media', {
+                          method: 'PUT',
+                          body: JSON.stringify({
+                            siteImages: siteImagesForm,
+                            promoBanner: promoBannerForm,
+                          }),
+                        }),
+                      'All website images & banner saved!'
+                    )
+                  }
+                >
+                  Save All Website Images & Banner
+                </button>
+              </div>
             </div>
           </div>
         )}

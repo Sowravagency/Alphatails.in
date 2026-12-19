@@ -120,7 +120,7 @@ export default function ConsultationPage({ data, user, authToken, onBookingSucce
             {/* Single Doctor Profile Card */}
             <div className="card doctor-profile-card">
               <div className="doctor-photo-wrap">
-                <img src={DOCTOR.image} alt={DOCTOR.name} />
+                <img src={data?.settings?.siteImages?.doctorPhoto || DOCTOR.image} alt={DOCTOR.name} />
               </div>
               <div className="doctor-info">
                 <span className="badge badge-teal" style={{ marginBottom: 8 }}>Available for Consultation</span>

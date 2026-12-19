@@ -21,10 +21,18 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
+import { DEFAULT_DATA } from '../shared/defaultData.js';
+
 function ensureShape(db) {
   if (!Array.isArray(db.users)) db.users = [];
   if (!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
   if (!db.settings.adminEmail) db.settings.adminEmail = ADMIN_EMAIL;
+  if (!db.settings.siteImages) {
+    db.settings.siteImages = structuredClone(DEFAULT_DATA.settings.siteImages);
+  }
+  if (!db.settings.promoBanner) {
+    db.settings.promoBanner = structuredClone(DEFAULT_DATA.settings.promoBanner);
+  }
   return db;
 }
 
@@ -438,14 +446,38 @@ app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
   res.json(booking);
 });
 
+app.put('/api/admin/settings/media', requireAdmin, async (req, res) => {
+  if (req.body?.siteImages && typeof req.body.siteImages === 'object') {
+    req.db.settings.siteImages = {
+      ...req.db.settings.siteImages,
+      ...Object.fromEntries(
+        Object.entries(req.body.siteImages).map(([k, v]) => [k, String(v || '').trim()])
+      ),
+    };
+  }
+  if (req.body?.promoBanner && typeof req.body.promoBanner === 'object') {
+    req.db.settings.promoBanner = {
+      enabled: Boolean(req.body.promoBanner.enabled),
+      image: String(req.body.promoBanner.image || '').trim(),
+      productId: String(req.body.promoBanner.productId || '').trim(),
+    };
+  }
+  await writeDB(req.db);
+  res.json({
+    siteImages: req.db.settings.siteImages,
+    promoBanner: req.db.settings.promoBanner,
+  });
+});
+
 app.post('/api/admin/categories', requireAdmin, async (req, res) => {
   const name = String(req.body?.name || '').trim();
   const description = String(req.body?.description || '').trim();
+  const image = String(req.body?.image || '').trim();
   if (!name) return res.status(400).json({ error: 'Category name is required.' });
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
   const id = req.db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
   const maxOrder = req.db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
-  const cat = { id, name, description, order: maxOrder + 1 };
+  const cat = { id, name, description, image, order: maxOrder + 1 };
   req.db.categories.push(cat);
   await writeDB(req.db);
   res.status(201).json(cat);
@@ -456,6 +488,7 @@ app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   if (!cat) return res.status(404).json({ error: 'Category not found.' });
   if (req.body.name !== undefined) cat.name = String(req.body.name).trim();
   if (req.body.description !== undefined) cat.description = String(req.body.description).trim();
+  if (req.body.image !== undefined) cat.image = String(req.body.image).trim();
   await writeDB(req.db);
   res.json(cat);
 });

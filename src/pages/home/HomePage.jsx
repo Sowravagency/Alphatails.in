@@ -64,6 +64,14 @@ export default function HomePage({ data, onAddToCart }) {
   const products = (data?.products || []).slice(0, 6);
   const groomingServices = (data?.services || []).filter((s) => s.categoryId === 'grooming');
   const settings = data?.settings || {};
+  const siteImages = settings.siteImages || {};
+  const promoBanner = settings.promoBanner || {};
+  const heroStudioImg = siteImages.studioRoom || '/images/studio-room.jpg';
+  const heroBathImg = siteImages.dogBath || '/images/dog-bath.jpg';
+  const heroVetImg = siteImages.vetPets || '/images/vet-pets.jpg';
+  const bannerTarget = promoBanner.productId
+    ? `/shop?product=${encodeURIComponent(promoBanner.productId)}`
+    : '/shop';
 
   return (
     <div>
@@ -100,14 +108,14 @@ export default function HomePage({ data, onAddToCart }) {
           <div className="hero-bento">
             <div className="hero-bento-top">
               <div className="bento-photo">
-                <img src="/images/studio-room.jpg" alt="AlphaTails modern pet care studio" />
+                <img src={heroStudioImg} alt="AlphaTails modern pet care studio" />
               </div>
               <div className="bento-photo">
-                <img src="/images/dog-bath.jpg" alt="Happy golden retriever getting a gentle bath" />
+                <img src={heroBathImg} alt="Happy golden retriever getting a gentle bath" />
               </div>
             </div>
             <div className="bento-photo bento-photo-wide">
-              <img src="/images/vet-pets.jpg" alt="AlphaTails groomer with golden retriever and cat" />
+              <img src={heroVetImg} alt="AlphaTails groomer with golden retriever and cat" />
               <div className="bento-overlay">
                 <div>
                   <h2>Everything Your Pet Needs, Under One Roof</h2>
@@ -121,6 +129,17 @@ export default function HomePage({ data, onAddToCart }) {
           </div>
         </div>
       </section>
+
+      {/* Optional Admin-Controlled Image-Only Offer / Advertising Banner */}
+      {promoBanner.enabled && promoBanner.image && (
+        <section className="promo-banner-section">
+          <div className="container">
+            <Link to={bannerTarget} className="promo-banner-link" aria-label="View featured offer">
+              <img src={promoBanner.image} alt="Special offer" />
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* 2. Trust Metrics Strip */}
       <section className="trust-strip">
@@ -156,13 +175,14 @@ export default function HomePage({ data, onAddToCart }) {
           <div className="grid-3">
             {(data?.categories || []).map((cat, idx) => {
               const catImages = {
-                bathing: '/images/dog-bath.jpg',
-                'nails-sanitary': '/images/studio-room.jpg',
-                grooming: '/images/vet-pets.jpg',
+                bathing: siteImages.catBathing || '/images/dog-bath.jpg',
+                'nails-sanitary': siteImages.catNailsSanitary || '/images/studio-room.jpg',
+                grooming: siteImages.catGrooming || '/images/vet-pets.jpg',
               };
               const imgSrc =
+                cat.image ||
                 catImages[cat.id] ||
-                (idx % 3 === 0 ? '/images/dog-bath.jpg' : idx % 3 === 1 ? '/images/studio-room.jpg' : '/images/vet-pets.jpg');
+                (idx % 3 === 0 ? heroBathImg : idx % 3 === 1 ? heroStudioImg : heroVetImg);
               return (
                 <Link key={cat.id} to={`/appointment?category=${cat.id}`} className="card service-simple-card">
                   <div className="service-simple-img">

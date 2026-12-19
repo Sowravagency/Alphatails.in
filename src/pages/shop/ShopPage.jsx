@@ -8,6 +8,7 @@ export default function ShopPage({ products, onAddToCart }) {
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const highlightedProductId = searchParams.get('product') || '';
 
   useEffect(() => {
     const q = searchParams.get('q');
@@ -21,13 +22,16 @@ export default function ShopPage({ products, onAddToCart }) {
 
   const filtered = useMemo(() => {
     return (products || []).filter((p) => {
+      if (highlightedProductId && !search.trim() && selectedCategory === 'All') {
+        return p.id === highlightedProductId;
+      }
       const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
       const q = search.trim().toLowerCase();
       const matchesSearch =
         !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
-  }, [products, selectedCategory, search]);
+  }, [products, selectedCategory, search, highlightedProductId]);
 
   return (
     <div>

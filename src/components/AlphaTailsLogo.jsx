@@ -1,4 +1,4 @@
-export default function AlphaTailsLogo({ size = 22, className = '' }) {
+export default function AlphaTailsLogo({ size = 34, color = 'currentColor', className = '' }) {
   return (
     <svg
       width={size}
@@ -9,34 +9,46 @@ export default function AlphaTailsLogo({ size = 22, className = '' }) {
       className={className}
       aria-hidden="true"
     >
-      {/* Floppy dog ears */}
+      {/* Outline-only dog face fitting edge-to-edge */}
+      {/* Floppy left ear */}
       <path
-        d="M17 20C9 21 6 31 9 40C10.5 44 15 44 17 39L20 26L17 20Z"
-        fill="#00796B"
+        d="M14 14C6 18 3 32 7 44C9 49 14 48 16 42L19 24"
+        stroke={color}
+        strokeWidth="3.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
+      {/* Floppy right ear */}
       <path
-        d="M47 20C55 21 58 31 55 40C53.5 44 49 44 47 39L44 26L47 20Z"
-        fill="#00796B"
+        d="M50 14C58 18 61 32 57 44C55 49 50 48 48 42L45 24"
+        stroke={color}
+        strokeWidth="3.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      {/* Head */}
-      <ellipse cx="32" cy="33" rx="18" ry="19" fill="#E0F7FA" stroke="#00796B" strokeWidth="3.2" />
-      {/* Snout / muzzle */}
-      <ellipse cx="32" cy="40" rx="9" ry="7" fill="#FFFFFF" />
-      {/* Eyes */}
-      <circle cx="25.5" cy="29" r="2.8" fill="#023047" />
-      <circle cx="38.5" cy="29" r="2.8" fill="#023047" />
-      <circle cx="26.4" cy="28" r="0.9" fill="#FFFFFF" />
-      <circle cx="39.4" cy="28" r="0.9" fill="#FFFFFF" />
-      {/* Cute nose */}
+      {/* Head outline */}
       <path
-        d="M28 37C28 35.4 30 34.8 32 34.8C34 34.8 36 35.4 36 37C36 39 33.8 40.5 32 40.5C30.2 40.5 28 39 28 37Z"
-        fill="#023047"
+        d="M14 14C19 7 25 5 32 5C39 5 45 7 50 14C52 24 52 38 48 47C44 55 38 59 32 59C26 59 20 55 16 47C12 38 12 24 14 14Z"
+        stroke={color}
+        strokeWidth="3.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      {/* Happy smile */}
+      {/* Eyes (simple outline arcs/rings) */}
+      <circle cx="24" cy="28" r="3" stroke={color} strokeWidth="3" />
+      <circle cx="40" cy="28" r="3" stroke={color} strokeWidth="3" />
+      {/* Muzzle / nose outline */}
       <path
-        d="M32 40.5V42.5M32 42.5C30.5 44.5 27.8 44.5 26.5 43M32 42.5C33.5 44.5 36.2 44.5 37.5 43"
-        stroke="#023047"
-        strokeWidth="2.2"
+        d="M26 39C26 36.5 28.5 35.5 32 35.5C35.5 35.5 38 36.5 38 39C38 42 35 44 32 44C29 44 26 42 26 39Z"
+        stroke={color}
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      {/* Smile outline */}
+      <path
+        d="M32 44V47.5M32 47.5C30 50.5 26 50.5 24 48.2M32 47.5C34 50.5 38 50.5 40 48.2"
+        stroke={color}
+        strokeWidth="3"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

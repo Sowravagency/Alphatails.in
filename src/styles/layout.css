@@ -24,8 +24,8 @@
   letter-spacing: -0.03em; white-space: nowrap;
 }
 .vetic-logo-mark {
-  width: 34px; height: 34px; border-radius: 10px; background: #ffffff;
-  color: var(--brand); display: grid; place-items: center;
+  width: 36px; height: 36px; padding: 3px; border-radius: 10px; background: #ffffff;
+  color: var(--brand); display: grid; place-items: center; overflow: hidden;
 }
 
 .header-search { position: relative; flex: 1; min-width: 180px; max-width: 420px; }

@@ -72,7 +72,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           {/* Brand Logo */}
           <Link to="/" className="vetic-logo" onClick={closeDrawer}>
             <span className="vetic-logo-mark">
-              <AlphaTailsLogo size={26} />
+              <AlphaTailsLogo size="100%" color="#00796B" />
             </span>
             <span>{settings?.storeName || 'AlphaTails'}</span>
           </Link>
@@ -143,7 +143,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
             <div className="mobile-drawer-header">
               <Link to="/" className="vetic-logo" onClick={closeDrawer} style={{ color: '#00796B' }}>
                 <span className="vetic-logo-mark" style={{ background: '#E0F7FA' }}>
-                  <AlphaTailsLogo size={24} />
+                  <AlphaTailsLogo size="100%" color="#00796B" />
                 </span>
                 <span>{settings?.storeName || 'AlphaTails'}</span>
               </Link>
@@ -194,8 +194,8 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           <div className="footer-grid">
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                <span style={{ width: 32, height: 32, borderRadius: 8, background: '#fff', display: 'grid', placeItems: 'center' }}>
-                  <AlphaTailsLogo size={24} />
+                <span style={{ width: 34, height: 34, padding: 3, borderRadius: 8, background: '#fff', display: 'grid', placeItems: 'center' }}>
+                  <AlphaTailsLogo size="100%" color="#00796B" />
                 </span>
                 <strong style={{ fontSize: '1.2rem', color: '#fff' }}>
                   {settings?.storeName || 'AlphaTails'}

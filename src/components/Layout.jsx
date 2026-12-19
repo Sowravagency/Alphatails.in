@@ -1,5 +1,6 @@
 import "../styles/layout.css";
 import FestivalDecor, { FestivalGreetingBar } from "../festivals/FestivalDecor.jsx";
+import AlphaTailsLogo from "./AlphaTailsLogo.jsx";
 import { useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
@@ -71,7 +72,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           {/* Brand Logo */}
           <Link to="/" className="vetic-logo" onClick={closeDrawer}>
             <span className="vetic-logo-mark">
-              <PawPrint size={19} strokeWidth={2.4} />
+              <AlphaTailsLogo size={26} />
             </span>
             <span>{settings?.storeName || 'AlphaTails'}</span>
           </Link>
@@ -141,8 +142,8 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           <aside className="mobile-drawer-panel" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-drawer-header">
               <Link to="/" className="vetic-logo" onClick={closeDrawer} style={{ color: '#00796B' }}>
-                <span className="vetic-logo-mark" style={{ background: '#00796B', color: '#fff' }}>
-                  <PawPrint size={18} strokeWidth={2.4} />
+                <span className="vetic-logo-mark" style={{ background: '#E0F7FA' }}>
+                  <AlphaTailsLogo size={24} />
                 </span>
                 <span>{settings?.storeName || 'AlphaTails'}</span>
               </Link>
@@ -193,7 +194,9 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           <div className="footer-grid">
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                <PawPrint size={22} color="#E0F7FA" />
+                <span style={{ width: 32, height: 32, borderRadius: 8, background: '#fff', display: 'grid', placeItems: 'center' }}>
+                  <AlphaTailsLogo size={24} />
+                </span>
                 <strong style={{ fontSize: '1.2rem', color: '#fff' }}>
                   {settings?.storeName || 'AlphaTails'}
                 </strong>

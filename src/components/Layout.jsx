@@ -84,6 +84,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           {/* Desktop Navigation Links */}
           <nav className="vetic-nav">
             <NavLink to="/appointment" className="vetic-nav-link">Services</NavLink>
+            <NavLink to="/consultation" className="vetic-nav-link">Consultation</NavLink>
             <NavLink to="/shop" className="vetic-nav-link">Shop</NavLink>
             <NavLink to="/about" className="vetic-nav-link">About us</NavLink>
             <NavLink to="/contact" className="vetic-nav-link">Contact</NavLink>

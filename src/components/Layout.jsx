@@ -210,7 +210,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
             <div>
               <h4>Visit & Support</h4>
               <div style={{ display: 'grid', gap: 6, fontSize: '0.9rem' }}>
-                <span>{settings?.phone || '+91 98765 43210'}</span>
+                <span>{settings?.phone || '+91 86392 15804'}</span>
                 <span>{settings?.email || 'alphatails.support@gmail.com'}</span>
                 <span>{settings?.address || 'AlphaTails Pet Studio'}</span>
               </div>
@@ -218,7 +218,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
           </div>
 
           <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} AlphaTails.in. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} Sow-Ra-V Digital Solutions. All rights reserved.</span>
             <span>Gentle Grooming & Pet Essentials</span>
           </div>
         </div>

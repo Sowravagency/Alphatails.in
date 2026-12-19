@@ -195,7 +195,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                 <span style={{ width: 34, height: 34, padding: 3, borderRadius: 8, background: '#fff', display: 'grid', placeItems: 'center' }}>
-                  <AlphaTailsLogo size="100%" color="#000000" />
+                  <AlphaTailsLogo size="100%" color="#000000"/>
                 </span>
                 <strong style={{ fontSize: '1.2rem', color: '#fff' }}>
                   {settings?.storeName || 'AlphaTails'}

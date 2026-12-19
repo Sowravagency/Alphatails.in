@@ -13,11 +13,11 @@ export function FestivalGreetingBar() {
   return (
     <div className={`fest-ribbon fest-ribbon-${theme}`}>
       {theme === 'christmas' && (
-        <img src="/festivals/christmas/bell-duo.svg" alt="" className="fest-ribbon-bell" aria-hidden="false" />
+        <img src="/festivals/christmas/bell-duo.svg" alt="" className="fest-ribbon-bell" aria-hidden="true" />
       )}
       <span className="fest-ribbon-text">{msg}</span>
       {theme === 'christmas' && (
-        <img src="/festivals/christmas/bell-duo.svg" alt="" className="fest-ribbon-bell" aria-hidden="false" />
+        <img src="/festivals/christmas/bell-duo.svg" alt="" className="fest-ribbon-bell" aria-hidden="true" />
       )}
     </div>
   );

@@ -3,43 +3,43 @@ export default function AlphaTailsLogo({ size = 34, color = 'currentColor', clas
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 44"
+      viewBox="0 0 100 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       aria-hidden="true"
     >
-      {/* Crisp vector rendering of: ᐡ ᐧ ﻌ ᐧ ᐡ */}
-      {/* Left floppy ear: ᐡ */}
-      <path
-        d="M5 12C5 26 8 34 12.5 34C15.5 34 16.5 29 15.5 21"
+      <g
         stroke={color}
-        strokeWidth="3.6"
+        strokeWidth="4.8"
         strokeLinecap="round"
         strokeLinejoin="round"
-      />
-      {/* Right floppy ear: ᐡ */}
-      <path
-        d="M59 12C59 26 56 34 51.5 34C48.5 34 47.5 29 48.5 21"
-        stroke={color}
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Left dot eye: ᐧ */}
-      <circle cx="22.5" cy="21" r="2.7" fill={color} />
-      {/* Right dot eye: ᐧ */}
-      <circle cx="41.5" cy="21" r="2.7" fill={color} />
-      {/* Cute puppy mouth/snout: ﻌ */}
-      <path
-        d="M25 25C25 28.5 27.5 30.2 29.8 30.2C31.2 30.2 32 29 32 27.6C32 29 32.8 30.2 34.2 30.2C36.5 30.2 39 28.5 39 25"
-        stroke={color}
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Tiny nose dot */}
-      <circle cx="32" cy="23.5" r="2.1" fill={color} />
+      >
+        {/* Top crown of head between ears */}
+        <path d="M29 19 C38 12, 62 12, 71 19" />
+
+        {/* Lower rounded face / cheeks & chin */}
+        <path d="M13 59 C13 78, 28 87, 50 87 C72 87, 87 78, 87 59" />
+
+        {/* Left wavy-top floppy ear with subtle modern line-break accent */}
+        <path d="M29 19 C26 12, 19 12, 15 16 C12 19, 8 15, 5 22 C3 27, 2 33, 2 38" />
+        <circle cx="2.5" cy="45.5" r="0.8" fill={color} />
+        <path d="M3 52 C5 60, 12 61, 17 57 C26 49, 31 32, 29 19" />
+
+        {/* Right wavy-top floppy ear */}
+        <path d="M71 19 C74 12, 81 12, 85 16 C88 19, 92 15, 95 22 C98 30, 99 45, 97 52 C95 60, 88 61, 83 57 C74 49, 69 32, 71 19 Z" />
+
+        {/* Happy squinting eyes (>  <) */}
+        <path d="M28 50 L36 53.5 L28 57" />
+        <path d="M72 50 L64 53.5 L72 57" />
+
+        {/* Round outline nose */}
+        <circle cx="50" cy="56.5" r="4.6" />
+
+        {/* Cute puppy mouth (ω) connected to nose */}
+        <path d="M50 61.1 V64.2" />
+        <path d="M38 64.5 C38 71.5, 48.5 72.5, 50 65 C51.5 72.5, 62 71.5, 62 64.5" />
+      </g>
     </svg>
   );
 }

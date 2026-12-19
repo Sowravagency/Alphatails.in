@@ -223,7 +223,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
 
           <div className="footer-bottom">
             <a href={instaHref} target="_blank" rel="noopener noreferrer" style={{ color: '#E0F7FA' }}>
-              © {new Date().getFullYear()} sow-ra-v digital solution. All rights reserved.
+              © {new Date().getFullYear()} Sow-Ra-V digital solution. All rights reserved.
             </a>
             <span>Gentle Grooming & Pet Essentials</span>
           </div>

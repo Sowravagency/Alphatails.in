@@ -6,5 +6,11 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "ALPHATAILS_KV",
+      "id": "42d6b635417a49c983d4e8690e560d8b"
+    }
+  ]
 }

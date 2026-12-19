@@ -12,6 +12,7 @@ const DRAWER_ITEMS = [
   { title: 'Bathing', desc: 'Bathing & Drying and medicated baths', icon: Droplets, to: '/appointment?category=bathing' },
   { title: 'Nails & Sanitary', desc: 'Nail trim, ear care & sanitary cuts', icon: Scissors, to: '/appointment?category=nails-sanitary' },
   { title: 'Full Grooming', desc: 'Breed cuts, Teddy Bear & sedation care', icon: Sparkles, to: '/appointment?category=grooming' },
+  { title: 'Doctor Appointment', desc: 'In-studio consultation with Dr. Arjun Nair', icon: Calendar, to: '/consultation' },
   { title: 'Shop Essentials', desc: 'Food, shampoos, toys & accessories', icon: ShoppingBag, to: '/shop' },
   { title: 'About AlphaTails', desc: 'Sanitized studio & gentle care story', icon: Info, to: '/about' },
   { title: 'Contact Studio', desc: 'Hours, location & quick inquiry', icon: PhoneCall, to: '/contact' },
@@ -198,7 +199,8 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
               <h4>Quick Links</h4>
               <div style={{ display: 'grid', gap: 8, fontSize: '0.92rem' }}>
                 <Link to="/shop">Shop Essentials</Link>
-                <Link to="/appointment">Book Grooming</Link>
+                <Link to="/appointment">Services & Grooming</Link>
+                <Link to="/consultation">Doctor Appointment</Link>
                 <Link to="/about">About Us</Link>
                 <Link to="/contact">Contact Studio</Link>
                 <Link to="/account">My Account</Link>

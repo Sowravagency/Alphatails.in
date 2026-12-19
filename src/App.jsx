@@ -9,6 +9,7 @@ import ShopPage from './pages/shop/ShopPage.jsx';
 import AppointmentPage from './pages/appointment/AppointmentPage.jsx';
 import AboutPage from './pages/about/AboutPage.jsx';
 import ContactPage from './pages/contact/ContactPage.jsx';
+import ConsultationPage from './pages/consultation/ConsultationPage.jsx';
 import AccountPage from './pages/account/AccountPage.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
 
@@ -121,6 +122,18 @@ export default function App() {
                 />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/contact" element={<ContactPage settings={data?.settings} />} />
+                <Route
+                  path="/consultation"
+                  element={
+                    <ConsultationPage
+                      data={data}
+                      user={currentUser}
+                      authToken={authToken}
+                      onBookingSuccess={loadStorefront}
+                      onRequireAuth={(opts) => setAuthModal({ open: true, ...opts })}
+                    />
+                  }
+                />
                 <Route
                   path="/account"
                   element={

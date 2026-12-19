@@ -113,8 +113,8 @@ export default function HomePage({ data, onAddToCart }) {
                   <h2>Everything Your Pet Needs, Under One Roof</h2>
                   <p>Live slot booking, breed-size pricing & curated pet essentials.</p>
                 </div>
-                <Link to="/appointment" className="btn btn-primary btn-sm">
-                  <Calendar size={15} /> Book Slot
+                <Link to="/consultation" className="btn btn-primary btn-sm">
+                  <Calendar size={15} /> Doctor Appointment
                 </Link>
               </div>
             </div>
@@ -155,39 +155,29 @@ export default function HomePage({ data, onAddToCart }) {
 
           <div className="grid-3">
             {(data?.categories || []).map((cat, idx) => {
-              const catServices = (data?.services || []).filter((s) => s.categoryId === cat.id);
-              const Icon = idx === 0 ? Droplets : idx === 1 ? Scissors : Sparkles;
+              const catImages = {
+                bathing: '/images/dog-bath.jpg',
+                'nails-sanitary': '/images/studio-room.jpg',
+                grooming: '/images/vet-pets.jpg',
+              };
+              const imgSrc =
+                catImages[cat.id] ||
+                (idx % 3 === 0 ? '/images/dog-bath.jpg' : idx % 3 === 1 ? '/images/studio-room.jpg' : '/images/vet-pets.jpg');
               return (
-                <div key={cat.id} className="card service-pillar-card">
-                  <div className="card-icon"><Icon size={22} /></div>
-                  <h3>{idx + 1}. {cat.name}</h3>
-                  <ul className="service-list">
-                    {catServices.slice(0, 4).map((srv) => {
-                      const vals = Object.values(srv.prices || {});
-                      const min = vals.length ? Math.min(...vals) : 0;
-                      const max = vals.length ? Math.max(...vals) : 0;
-                      return (
-                        <li key={srv.id}>
-                          <CheckCircle2 size={15} />
-                          <span>
-                            {srv.name}:{' '}
-                            <strong>
-                              {min === max ? formatINR(min) : `₹${min.toLocaleString('en-IN')} – ₹${max.toLocaleString('en-IN')}`}
-                            </strong>
-                          </span>
-                        </li>
-                      );
-                    })}
-                    {catServices.length === 0 && (
-                      <li className="muted">{cat.description || 'New category — add services from Admin Panel.'}</li>
-                    )}
-                  </ul>
-                  <Link to={`/appointment?category=${cat.id}`} className="btn btn-primary btn-sm" style={{ marginTop: 'auto' }}>
-                    Book {cat.name} <ArrowRight size={15} />
-                  </Link>
-                </div>
+                <Link key={cat.id} to={`/appointment?category=${cat.id}`} className="card service-simple-card">
+                  <div className="service-simple-img">
+                    <img src={imgSrc} alt={cat.name} />
+                  </div>
+                  <h3 className="service-simple-title">{cat.name}</h3>
+                </Link>
               );
             })}
+          </div>
+
+          <div style={{ textAlign: 'center', marginTop: 28 }}>
+            <Link to="/appointment" className="btn btn-primary">
+              Book Appointment <ArrowRight size={16} />
+            </Link>
           </div>
         </div>
       </section>
@@ -301,8 +291,8 @@ export default function HomePage({ data, onAddToCart }) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <Link to="/appointment" className="btn btn-primary">
-                <Calendar size={17} /> Book Appointment
+              <Link to="/consultation" className="btn btn-primary">
+                <Calendar size={17} /> Doctor Appointment
               </Link>
               <Link to="/contact" className="btn btn-outline">
                 Contact Studio

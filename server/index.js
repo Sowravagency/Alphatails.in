@@ -169,7 +169,14 @@ app.post('/api/bookings', async (req, res) => {
     return res.status(400).json({ error: 'Please fill in all required booking fields.' });
   }
 
-  const service = db.services.find((s) => s.id === serviceId && s.active !== false);
+  const service = serviceId === 'doctor-consultation'
+    ? {
+        id: 'doctor-consultation',
+        categoryId: 'consultation',
+        name: 'Doctor Consultation (Dr. Arjun Nair)',
+        prices: { Standard: 499 },
+      }
+    : db.services.find((s) => s.id === serviceId && s.active !== false);
   if (!service) return res.status(404).json({ error: 'Selected service is not available.' });
 
   const chosenSize = size || Object.keys(service.prices)[0];

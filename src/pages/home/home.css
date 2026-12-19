@@ -140,3 +140,38 @@
 .our-service-copy p:last-child {
   margin-bottom: 0;
 }
+
+/* Clean Image + Title Cards under "Services Under One Roof" */
+.service-simple-card {
+  padding: 0;
+  overflow: hidden;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.service-simple-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--brand);
+  box-shadow: 0 12px 26px rgba(2, 48, 71, 0.1);
+}
+
+.service-simple-img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--brand-light);
+  overflow: hidden;
+}
+
+.service-simple-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.service-simple-title {
+  padding: 16px 18px;
+  margin: 0;
+  text-align: center;
+  font-size: 1.12rem;
+  color: var(--ink);
+}

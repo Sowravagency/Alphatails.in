@@ -291,7 +291,14 @@ export async function onRequest(context) {
       if (!petName?.trim() || !serviceId || !date || !timeSlot) {
         return jsonResponse({ error: 'Please fill in all required booking fields.' }, 400);
       }
-      const service = db.services.find((s) => s.id === serviceId && s.active !== false);
+      const service = serviceId === 'doctor-consultation'
+        ? {
+            id: 'doctor-consultation',
+            categoryId: 'consultation',
+            name: 'Doctor Consultation (Dr. Arjun Nair)',
+            prices: { Standard: 499 },
+          }
+        : db.services.find((s) => s.id === serviceId && s.active !== false);
       if (!service) return jsonResponse({ error: 'Selected service is not available.' }, 404);
 
       const chosenSize = size || Object.keys(service.prices)[0];

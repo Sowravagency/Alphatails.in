@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <g stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="50.0" y1="50.0" x2="92.00" y2="50.00" stroke-width="1.6" stroke-opacity="0.9"/>
+    <line x1="66.00" y1="50.00" x2="71.56" y2="44.25" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="66.00" y1="50.00" x2="71.56" y2="55.75" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="77.00" y1="50.00" x2="84.36" y2="41.83" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="77.00" y1="50.00" x2="84.36" y2="58.17" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="85.00" y1="50.00" x2="89.32" y2="45.83" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="85.00" y1="50.00" x2="89.32" y2="54.17" stroke-width="1.2" stroke-opacity="0.78"/>
+    <circle cx="94.50" cy="50.00" r="1.4" fill="#E0F7FA" stroke="none"/>
+    <line x1="50.0" y1="50.0" x2="71.00" y2="86.37" stroke-width="1.6" stroke-opacity="0.9"/>
+    <line x1="58.00" y1="63.86" x2="65.76" y2="65.79" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="58.00" y1="63.86" x2="55.79" y2="71.55" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="63.50" y1="73.38" x2="74.26" y2="75.67" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="63.50" y1="73.38" x2="60.10" y2="83.84" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="67.50" y1="80.31" x2="73.27" y2="81.96" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="67.50" y1="80.31" x2="66.05" y2="86.13" stroke-width="1.2" stroke-opacity="0.78"/>
+    <circle cx="72.25" cy="88.54" r="1.4" fill="#E0F7FA" stroke="none"/>
+    <line x1="50.0" y1="50.0" x2="29.00" y2="86.37" stroke-width="1.6" stroke-opacity="0.9"/>
+    <line x1="42.00" y1="63.86" x2="44.21" y2="71.55" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="42.00" y1="63.86" x2="34.24" y2="65.79" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="36.50" y1="73.38" x2="39.90" y2="83.84" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="36.50" y1="73.38" x2="25.74" y2="75.67" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="32.50" y1="80.31" x2="33.95" y2="86.13" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="32.50" y1="80.31" x2="26.73" y2="81.96" stroke-width="1.2" stroke-opacity="0.78"/>
+    <circle cx="27.75" cy="88.54" r="1.4" fill="#E0F7FA" stroke="none"/>
+    <line x1="50.0" y1="50.0" x2="8.00" y2="50.00" stroke-width="1.6" stroke-opacity="0.9"/>
+    <line x1="34.00" y1="50.00" x2="28.44" y2="55.75" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="34.00" y1="50.00" x2="28.44" y2="44.25" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="23.00" y1="50.00" x2="15.64" y2="58.17" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="23.00" y1="50.00" x2="15.64" y2="41.83" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="15.00" y1="50.00" x2="10.68" y2="54.17" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="15.00" y1="50.00" x2="10.68" y2="45.83" stroke-width="1.2" stroke-opacity="0.78"/>
+    <circle cx="5.50" cy="50.00" r="1.4" fill="#E0F7FA" stroke="none"/>
+    <line x1="50.0" y1="50.0" x2="29.00" y2="13.63" stroke-width="1.6" stroke-opacity="0.9"/>
+    <line x1="42.00" y1="36.14" x2="34.24" y2="34.21" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="42.00" y1="36.14" x2="44.21" y2="28.45" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="36.50" y1="26.62" x2="25.74" y2="24.33" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="36.50" y1="26.62" x2="39.90" y2="16.16" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="32.50" y1="19.69" x2="26.73" y2="18.04" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="32.50" y1="19.69" x2="33.95" y2="13.87" stroke-width="1.2" stroke-opacity="0.78"/>
+    <circle cx="27.75" cy="11.46" r="1.4" fill="#E0F7FA" stroke="none"/>
+    <line x1="50.0" y1="50.0" x2="71.00" y2="13.63" stroke-width="1.6" stroke-opacity="0.9"/>
+    <line x1="58.00" y1="36.14" x2="55.79" y2="28.45" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="58.00" y1="36.14" x2="65.76" y2="34.21" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="63.50" y1="26.62" x2="60.10" y2="16.16" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="63.50" y1="26.62" x2="74.26" y2="24.33" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="67.50" y1="19.69" x2="66.05" y2="13.87" stroke-width="1.2" stroke-opacity="0.78"/>
+    <line x1="67.50" y1="19.69" x2="73.27" y2="18.04" stroke-width="1.2" stroke-opacity="0.78"/>
+    <circle cx="72.25" cy="11.46" r="1.4" fill="#E0F7FA" stroke="none"/>
+    <polygon points="59.00,50.00 54.50,57.79 45.50,57.79 41.00,50.00 45.50,42.21 54.50,42.21" stroke-width="1.1" stroke-opacity="0.65"/>
+    <circle cx="50" cy="50" r="2.2" fill="#D4AF37" stroke="none"/>
+  </g>
+</svg>

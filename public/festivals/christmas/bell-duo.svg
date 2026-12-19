@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" fill="none">
+  <defs>
+    <linearGradient id="brass" x1="15" y1="20" x2="95" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2DC88"/>
+      <stop offset="55%" stop-color="#C9A227"/>
+      <stop offset="100%" stop-color="#8C6A0B"/>
+    </linearGradient>
+  </defs>
+  <!-- Delicate pine sprigs -->
+  <g stroke="#1E6B5C" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.72">
+    <path d="M55 24 C42 20, 28 24, 18 32"/>
+    <path d="M36 22 L30 16 M28 25 L21 21 M44 22 L40 15"/>
+    <path d="M55 24 C68 20, 82 24, 92 32"/>
+    <path d="M74 22 L80 16 M82 25 L89 21 M66 22 L70 15"/>
+  </g>
+  <!-- Left bell -->
+  <g transform="rotate(-14 42 54)">
+    <path d="M42 30 C32 30, 28 40, 28 52 L22 66 H62 L56 52 C56 40, 52 30, 42 30 Z"
+          fill="url(#brass)" fill-opacity="0.22" stroke="url(#brass)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="42" cy="70" r="3.4" fill="url(#brass)"/>
+  </g>
+  <!-- Right bell -->
+  <g transform="rotate(14 68 54)">
+    <path d="M68 30 C58 30, 54 40, 54 52 L48 66 H88 L82 52 C82 40, 78 30, 68 30 Z"
+          fill="url(#brass)" fill-opacity="0.22" stroke="url(#brass)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="68" cy="70" r="3.4" fill="url(#brass)"/>
+  </g>
+  <!-- Minimalist silk bow & berries -->
+  <path d="M55 26 C46 18, 38 22, 42 28 C46 32, 52 29, 55 26 Z" fill="#9E2A2B" fill-opacity="0.88"/>
+  <path d="M55 26 C64 18, 72 22, 68 28 C64 32, 58 29, 55 26 Z" fill="#9E2A2B" fill-opacity="0.88"/>
+  <circle cx="55" cy="26" r="2.8" fill="#D4AF37"/>
+</svg>

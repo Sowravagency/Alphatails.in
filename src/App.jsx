@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { fetchStorefront, authMe, authLogout } from './api.js';
 import Layout from './components/Layout.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
@@ -14,7 +14,12 @@ import AccountPage from './pages/account/AccountPage.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
 
 export default function App() {
+  const { pathname, search } = useLocation();
   const [data, setData] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [pathname, search]);
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem('at_user_token') || '');

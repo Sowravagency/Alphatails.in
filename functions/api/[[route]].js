@@ -636,12 +636,10 @@ export async function onRequest(context) {
           return jsonResponse(cat);
         }
         if (method === 'DELETE') {
-          if (db.services.some((s) => s.categoryId === catId)) {
-            return jsonResponse({ error: 'Remove or reassign services in this category before deleting it.' }, 409);
-          }
           const idx = db.categories.findIndex((c) => c.id === catId);
           if (idx === -1) return jsonResponse({ error: 'Category not found.' }, 404);
           db.categories.splice(idx, 1);
+          db.services = db.services.filter((s) => s.categoryId !== catId);
           await writeKV(env, db);
           return jsonResponse({ ok: true });
         }

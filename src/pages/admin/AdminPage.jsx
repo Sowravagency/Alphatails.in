@@ -1167,7 +1167,14 @@ export default function AdminPage({ onStorefrontRefresh }) {
                             type="button"
                             className="btn btn-sm btn-danger"
                             title="Delete category"
-                            onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }), `Category "${c.name}" deleted.`)}
+                            onClick={() => {
+                              const count = services.filter((s) => s.categoryId === c.id).length;
+                              const msg = count > 0
+                                ? `Delete category "${c.name}" and its ${count} service(s)?`
+                                : `Delete category "${c.name}"?`;
+                              if (!window.confirm(msg)) return;
+                              runAndReload(() => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }), `Category "${c.name}" deleted.`);
+                            }}
                           >
                             <Trash2 size={13} />
                           </button>

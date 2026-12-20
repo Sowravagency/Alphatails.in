@@ -562,12 +562,10 @@ app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
 });
 
 app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
-  if (req.db.services.some((s) => s.categoryId === req.params.id)) {
-    return res.status(409).json({ error: 'Remove or reassign services in this category before deleting it.' });
-  }
   const idx = req.db.categories.findIndex((c) => c.id === req.params.id);
   if (idx === -1) return res.status(404).json({ error: 'Category not found.' });
   req.db.categories.splice(idx, 1);
+  req.db.services = req.db.services.filter((s) => s.categoryId !== req.params.id);
   await writeDB(req.db);
   res.json({ ok: true });
 });

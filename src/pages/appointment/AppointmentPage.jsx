@@ -224,219 +224,242 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
               </p>
             </div>
           ) : (
-            <div className="grid-2" style={{ alignItems: 'start' }}>
-              {/* Left: Service & Size Selection */}
-              <div style={{ display: 'grid', gap: 16 }}>
-                <h3>Step 1: Choose Service</h3>
-                {catServices.map((srv) => {
-                  const isSelected = srv.id === selectedServiceId;
-                  const priceValues = Object.values(srv.prices);
-                  const minPrice = Math.min(...priceValues);
-                  const maxPrice = Math.max(...priceValues);
-                  return (
-                    <div
-                      key={srv.id}
-                      className="card"
-                      onClick={() => setSelectedServiceId(srv.id)}
-                      style={{
-                        cursor: 'pointer',
-                        borderColor: isSelected ? 'var(--brand)' : 'var(--border)',
-                        borderWidth: isSelected ? 2 : 1,
-                        background: isSelected ? 'var(--brand-light)' : '#ffffff',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                        <div>
-                          <h4 style={{ fontSize: '1.05rem', marginBottom: 4 }}>{srv.name}</h4>
-                          <p className="muted" style={{ fontSize: '0.88rem' }}>{srv.description}</p>
-                        </div>
-                        <span className="price-tag" style={{ fontSize: '1.05rem', whiteSpace: 'nowrap' }}>
-                          {minPrice === maxPrice
-                            ? formatINR(minPrice)
-                            : `${formatINR(minPrice)} – ${formatINR(maxPrice)}`}
-                        </span>
-                      </div>
+            <div style={{ display: 'grid', gap: 26 }}>
+              {/* Step 1: Clean Responsive Service Grid */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                  <h3>Step 1: Choose Service</h3>
+                  <span className="muted" style={{ fontSize: '0.88rem' }}>
+                    {catServices.length} service{catServices.length === 1 ? '' : 's'} available
+                  </span>
+                </div>
 
-                      {isSelected && (
-                        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(2,48,71,0.1)' }}>
-                          <strong style={{ display: 'block', fontSize: '0.85rem', marginBottom: 8 }}>
-                            Select Breed Size / Option:
-                          </strong>
-                          <div className="size-pills">
-                            {Object.entries(srv.prices).map(([sizeLabel, price]) => (
+                <div className="service-grid">
+                  {catServices.map((srv) => {
+                    const isSelected = srv.id === selectedServiceId;
+                    const priceValues = Object.values(srv.prices);
+                    const minPrice = Math.min(...priceValues);
+                    const maxPrice = Math.max(...priceValues);
+                    return (
+                      <div
+                        key={srv.id}
+                        role="button"
+                        tabIndex={0}
+                        className={`service-card ${isSelected ? 'selected' : ''}`}
+                        onClick={() => setSelectedServiceId(srv.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedServiceId(srv.id);
+                          }
+                        }}
+                      >
+                        <div className="service-card-top">
+                          <h4 className="service-card-title">{srv.name}</h4>
+                          {isSelected && (
+                            <span className="service-card-check" aria-label="Selected">
+                              <CheckCircle2 size={14} />
+                            </span>
+                          )}
+                        </div>
+                        {srv.description && (
+                          <p className="service-card-desc">{srv.description}</p>
+                        )}
+                        <div className="service-card-footer">
+                          <span className="service-price-pill">
+                            {minPrice === maxPrice
+                              ? formatINR(minPrice)
+                              : `${formatINR(minPrice)} – ${formatINR(maxPrice)}`}
+                          </span>
+                          <span className="service-card-cta">
+                            {isSelected ? 'Selected' : 'Select →'}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Step 2: Size, Date, Time Slot & Pet Details */}
+              <div className="card">
+                <h3 style={{ marginBottom: 18 }}>Step 2: Pick Size, Date, Time Slot & Details</h3>
+
+                <div className="booking-step-grid">
+                  {/* Left Column: Size, Date, Time Slots, Summary */}
+                  <div>
+                    {selectedService && (
+                      <div className="form-group">
+                        <label>Select Breed Size / Option *</label>
+                        <div className="size-pills">
+                          {Object.entries(selectedService.prices).map(([sizeLabel, price]) => (
+                            <button
+                              key={sizeLabel}
+                              type="button"
+                              className={`pill-btn ${selectedSize === sizeLabel ? 'active' : ''}`}
+                              onClick={() => setSelectedSize(sizeLabel)}
+                            >
+                              {sizeLabel}: {formatINR(price)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="form-group">
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Calendar size={15} /> Preferred Date *
+                      </label>
+                      <input
+                        type="date"
+                        className="input"
+                        min={todayISO()}
+                        value={date}
+                        onChange={(e) => {
+                          setDate(e.target.value);
+                          setTimeSlot('');
+                        }}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Clock size={15} /> Available Time Slots *
+                      </label>
+                      {isDateBlocked ? (
+                        <div className="alert alert-error" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <AlertTriangle size={18} />
+                          <span>Sorry, the studio is unavailable on {date}. Please choose another day.</span>
+                        </div>
+                      ) : (
+                        <div className="slot-grid">
+                          {(schedule.timeSlots || []).map((slot) => {
+                            const blocked = blockedForDate.includes(slot);
+                            const booked = bookedForDate.includes(slot);
+                            const disabled = blocked || booked;
+                            return (
                               <button
-                                key={sizeLabel}
+                                key={slot}
                                 type="button"
-                                className={`pill-btn ${selectedSize === sizeLabel ? 'active' : ''}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedSize(sizeLabel);
-                                }}
+                                disabled={disabled}
+                                className={`pill-btn ${timeSlot === slot ? 'active' : ''}`}
+                                onClick={() => setTimeSlot(slot)}
+                                title={blocked ? 'Blocked by studio' : booked ? 'Already booked' : 'Available'}
                               >
-                                {sizeLabel}: {formatINR(price)}
+                                {slot} {booked ? '(Booked)' : blocked ? '(Closed)' : ''}
                               </button>
-                            ))}
-                          </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
-                  );
-                })}
-              </div>
 
-              {/* Right: Date, Time Slot & Pet Details */}
-              <div className="card">
-                <h3 style={{ marginBottom: 16 }}>Step 2: Pick Date, Time Slot & Details</h3>
+                    {selectedService && (
+                      <div
+                        style={{
+                          background: 'var(--brand-light)',
+                          padding: 14,
+                          borderRadius: 12,
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 12,
+                        }}
+                      >
+                        <div>
+                          <strong style={{ display: 'block', fontSize: '0.94rem' }}>{selectedService.name}</strong>
+                          <span className="muted" style={{ fontSize: '0.84rem' }}>
+                            {selectedSize} {timeSlot ? `• ${date} at ${timeSlot}` : ''}
+                          </span>
+                        </div>
+                        <span className="price-tag">{formatINR(chosenPrice)}</span>
+                      </div>
+                    )}
+                  </div>
 
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Calendar size={15} /> Preferred Date *
-                  </label>
-                  <input
-                    type="date"
-                    className="input"
-                    min={todayISO()}
-                    value={date}
-                    onChange={(e) => {
-                      setDate(e.target.value);
-                      setTimeSlot('');
-                    }}
-                  />
+                  {/* Right Column: Pet Parent & Pet Details Form */}
+                  <div>
+                    {error && <div className="alert alert-error">{error}</div>}
+
+                    <form onSubmit={handleSubmit}>
+                      <div className="grid-2" style={{ gap: 12 }}>
+                        <div className="form-group">
+                          <label>Pet Parent Name *</label>
+                          <input
+                            className="input"
+                            required
+                            value={form.customerName}
+                            onChange={(e) => setForm({ ...form, customerName: e.target.value })}
+                            placeholder="Your name"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Phone Number *</label>
+                          <input
+                            className="input"
+                            required
+                            value={form.phone}
+                            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                            placeholder="+91 86392 15804"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid-2" style={{ gap: 12 }}>
+                        <div className="form-group">
+                          <label>Pet Name *</label>
+                          <input
+                            className="input"
+                            required
+                            value={form.petName}
+                            onChange={(e) => setForm({ ...form, petName: e.target.value })}
+                            placeholder="e.g. Bruno"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Pet Breed</label>
+                          <input
+                            className="input"
+                            value={form.petBreed}
+                            onChange={(e) => setForm({ ...form, petBreed: e.target.value })}
+                            placeholder="e.g. Golden Retriever"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="form-group">
+                        <label>Email (optional)</label>
+                        <input
+                          className="input"
+                          type="email"
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                          placeholder="you@example.com"
+                        />
+                      </div>
+
+                      <div className="form-group">
+                        <label>Special Notes (coat condition, allergies, temperament)</label>
+                        <textarea
+                          className="textarea"
+                          rows={2}
+                          value={form.notes}
+                          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                          placeholder="Any special care instructions..."
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        style={{ width: '100%' }}
+                        disabled={submitting || isDateBlocked}
+                      >
+                        {submitting ? 'Confirming...' : `Confirm Booking (${formatINR(chosenPrice)})`}
+                      </button>
+                    </form>
+                  </div>
                 </div>
-
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Clock size={15} /> Available Time Slots *
-                  </label>
-                  {isDateBlocked ? (
-                    <div className="alert alert-error" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <AlertTriangle size={18} />
-                      <span>Sorry, the studio is unavailable on {date}. Please choose another day.</span>
-                    </div>
-                  ) : (
-                    <div className="slot-grid">
-                      {(schedule.timeSlots || []).map((slot) => {
-                        const blocked = blockedForDate.includes(slot);
-                        const booked = bookedForDate.includes(slot);
-                        const disabled = blocked || booked;
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            disabled={disabled}
-                            className={`pill-btn ${timeSlot === slot ? 'active' : ''}`}
-                            onClick={() => setTimeSlot(slot)}
-                            title={blocked ? 'Blocked by studio' : booked ? 'Already booked' : 'Available'}
-                          >
-                            {slot} {booked ? '(Booked)' : blocked ? '(Closed)' : ''}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {selectedService && (
-                  <div
-                    style={{
-                      background: 'var(--brand-light)',
-                      padding: 14,
-                      borderRadius: 12,
-                      marginBottom: 16,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <div>
-                      <strong style={{ display: 'block', fontSize: '0.94rem' }}>{selectedService.name}</strong>
-                      <span className="muted" style={{ fontSize: '0.84rem' }}>
-                        {selectedSize} {timeSlot ? `• ${date} at ${timeSlot}` : ''}
-                      </span>
-                    </div>
-                    <span className="price-tag">{formatINR(chosenPrice)}</span>
-                  </div>
-                )}
-
-                {error && <div className="alert alert-error">{error}</div>}
-
-                <form onSubmit={handleSubmit}>
-                  <div className="grid-2" style={{ gap: 12 }}>
-                    <div className="form-group">
-                      <label>Pet Parent Name *</label>
-                      <input
-                        className="input"
-                        required
-                        value={form.customerName}
-                        onChange={(e) => setForm({ ...form, customerName: e.target.value })}
-                        placeholder="Your name"
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Phone Number *</label>
-                      <input
-                        className="input"
-                        required
-                        value={form.phone}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                        placeholder="+91 86392 15804"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid-2" style={{ gap: 12 }}>
-                    <div className="form-group">
-                      <label>Pet Name *</label>
-                      <input
-                        className="input"
-                        required
-                        value={form.petName}
-                        onChange={(e) => setForm({ ...form, petName: e.target.value })}
-                        placeholder="e.g. Bruno"
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Pet Breed</label>
-                      <input
-                        className="input"
-                        value={form.petBreed}
-                        onChange={(e) => setForm({ ...form, petBreed: e.target.value })}
-                        placeholder="e.g. Golden Retriever"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="form-group">
-                    <label>Email (optional)</label>
-                    <input
-                      className="input"
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      placeholder="you@example.com"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Special Notes (coat condition, allergies, temperament)</label>
-                    <textarea
-                      className="textarea"
-                      rows={2}
-                      value={form.notes}
-                      onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                      placeholder="Any special care instructions..."
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    style={{ width: '100%' }}
-                    disabled={submitting || isDateBlocked}
-                  >
-                    {submitting ? 'Confirming...' : `Confirm Booking (${formatINR(chosenPrice)})`}
-                  </button>
-                </form>
               </div>
             </div>
           )}

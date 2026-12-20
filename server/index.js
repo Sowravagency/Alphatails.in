@@ -494,7 +494,17 @@ app.post('/api/admin/categories', requireAdmin, async (req, res) => {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
   const id = req.db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
   const maxOrder = req.db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
-  const cat = { id, name, description, image, order: maxOrder + 1, subCategories: [] };
+  const rawSubs = Array.isArray(req.body?.subCategories)
+    ? req.body.subCategories
+    : String(req.body?.subCategories || '').split(',');
+  const subCategories = rawSubs
+    .map((s) => (typeof s === 'string' ? s.trim() : String(s?.name || '').trim()))
+    .filter(Boolean)
+    .map((subName) => ({
+      id: subName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || generateId('sub'),
+      name: subName,
+    }));
+  const cat = { id, name, description, image, order: maxOrder + 1, subCategories };
   req.db.categories.push(cat);
   await writeDB(req.db);
   res.status(201).json(cat);

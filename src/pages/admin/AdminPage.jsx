@@ -83,8 +83,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
 
   // Services & Pricing editing
   const [editingService, setEditingService] = useState(null);
-  const [newCategory, setNewCategory] = useState({ name: '', description: '' });
-  const [newSubCatInputs, setNewSubCatInputs] = useState({});
+  const [newCategory, setNewCategory] = useState({ name: '', description: '', subCategories: '' });
   const [newService, setNewService] = useState({
     categoryId: 'bathing',
     subCategoryId: '',
@@ -1120,23 +1119,23 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         body: JSON.stringify(newCategory),
                       }),
                       `Category "${newCategory.name}" added!`
-                    ).then(() => setNewCategory({ name: '', description: '' }));
+                    ).then(() => setNewCategory({ name: '', description: '', subCategories: '' }));
                   }}
                   style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}
                 >
-                  <input className="input" style={{ flex: 1, minWidth: 180 }} required placeholder="New category name (e.g. Spa & Massage)" value={newCategory.name} onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })} />
-                  <input className="input" style={{ flex: 1.4, minWidth: 200 }} placeholder="Short description (optional)" value={newCategory.description} onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })} />
+                  <input className="input" style={{ flex: 1, minWidth: 170 }} required placeholder="New category name (e.g. Spa & Massage)" value={newCategory.name} onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })} />
+                  <input className="input" style={{ flex: 1, minWidth: 170 }} placeholder="Sub-category (optional, e.g. Dog, Cat)" value={newCategory.subCategories} onChange={(e) => setNewCategory({ ...newCategory, subCategories: e.target.value })} />
+                  <input className="input" style={{ flex: 1.2, minWidth: 180 }} placeholder="Short description (optional)" value={newCategory.description} onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })} />
                   <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
                     <Plus size={15} /> Add Category
                   </button>
                 </form>
 
-                <div className="grid-2" style={{ gap: 14 }}>
+                <div className="grid-3" style={{ gap: 12 }}>
                   {categories.map((c) => {
                     const subCats = Array.isArray(c.subCategories) ? c.subCategories : [];
-                    const subVal = newSubCatInputs[c.id] || '';
                     return (
-                      <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+                      <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12, background: '#fff' }}>
                         <div className="form-group" style={{ marginBottom: 8 }}>
                           <label>Category Name</label>
                           <input
@@ -1155,7 +1154,14 @@ export default function AdminPage({ onStorefrontRefresh }) {
                             }}
                           />
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                        {subCats.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                            {subCats.map((sub) => (
+                              <span key={sub.id} className="badge badge-teal">{sub.name}</span>
+                            ))}
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                           <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
                           <button
                             type="button"
@@ -1165,76 +1171,6 @@ export default function AdminPage({ onStorefrontRefresh }) {
                           >
                             <Trash2 size={13} />
                           </button>
-                        </div>
-
-                        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#123b36', marginBottom: 6 }}>
-                            Sub-Categories ({subCats.length})
-                          </label>
-                          {subCats.length > 0 && (
-                            <div style={{ display: 'grid', gap: 6, marginBottom: 8 }}>
-                              {subCats.map((sub) => (
-                                <div key={sub.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                  <input
-                                    className="input"
-                                    style={{ padding: '6px 10px', fontSize: '0.85rem' }}
-                                    defaultValue={sub.name}
-                                    onBlur={(e) => {
-                                      if (e.target.value.trim() && e.target.value.trim() !== sub.name) {
-                                        runAndReload(
-                                          () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories/${sub.id}`, {
-                                            method: 'PUT',
-                                            body: JSON.stringify({ name: e.target.value.trim() }),
-                                          }),
-                                          'Sub-category renamed!'
-                                        );
-                                      }
-                                    }}
-                                  />
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-danger"
-                                    title="Delete sub-category"
-                                    onClick={() =>
-                                      runAndReload(
-                                        () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories/${sub.id}`, {
-                                          method: 'DELETE',
-                                        }),
-                                        `Sub-category "${sub.name}" deleted.`
-                                      )
-                                    }
-                                  >
-                                    <Trash2 size={12} />
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          <form
-                            style={{ display: 'flex', gap: 6 }}
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              if (!subVal.trim()) return;
-                              runAndReload(
-                                () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories`, {
-                                  method: 'POST',
-                                  body: JSON.stringify({ name: subVal.trim() }),
-                                }),
-                                `Sub-category "${subVal.trim()}" added to ${c.name}!`
-                              ).then(() => setNewSubCatInputs((prev) => ({ ...prev, [c.id]: '' })));
-                            }}
-                          >
-                            <input
-                              className="input"
-                              style={{ padding: '6px 10px', fontSize: '0.84rem' }}
-                              placeholder="Add sub-category..."
-                              value={subVal}
-                              onChange={(e) => setNewSubCatInputs((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                            />
-                            <button type="submit" className="btn btn-sm btn-outline" style={{ whiteSpace: 'nowrap' }}>
-                              <Plus size={13} /> Add
-                            </button>
-                          </form>
                         </div>
                       </div>
                     );

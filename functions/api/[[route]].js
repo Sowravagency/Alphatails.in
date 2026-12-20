@@ -565,7 +565,17 @@ export async function onRequest(context) {
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
         const id = db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
         const maxOrder = db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
-        const cat = { id, name, description, image, order: maxOrder + 1, subCategories: [] };
+        const rawSubs = Array.isArray(body.subCategories)
+          ? body.subCategories
+          : String(body.subCategories || '').split(',');
+        const subCategories = rawSubs
+          .map((s) => (typeof s === 'string' ? s.trim() : String(s?.name || '').trim()))
+          .filter(Boolean)
+          .map((subName) => ({
+            id: subName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || generateId('sub'),
+            name: subName,
+          }));
+        const cat = { id, name, description, image, order: maxOrder + 1, subCategories };
         db.categories.push(cat);
         await writeKV(env, db);
         return jsonResponse(cat, 201);

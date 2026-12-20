@@ -1,51 +1,64 @@
 import "./admin.css";
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ShieldCheck, LogOut, Calendar, ShoppingBag, Package,
-  Store, Scissors, Clock, Plus, Trash2, Lock, Unlock, ArrowLeft, Image as ImageIcon
+  LayoutDashboard, LogOut, Calendar, ShoppingBag, Package,
+  Store, Scissors, Clock, Plus, Trash2, Lock, Unlock,
+  ArrowLeft, Image as ImageIcon, MessageSquare, Menu, X,
+  Search, Download, AlertTriangle, Minus, RefreshCw
 } from 'lucide-react';
 import { adminRequest, formatINR } from '../../api.js';
+import AlphaTailsLogo from '../../components/AlphaTailsLogo.jsx';
 
 function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function downloadCSV(filename, headers, rows) {
+  const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const TAB_TITLES = {
+  dashboard: 'Dashboard Overview',
+  bookings: 'Booking Management',
+  orders: 'Orders (Online & Offline)',
+  inventory: 'Inventory Management',
+  pos: 'Offline Store Sales (POS)',
+  services: 'Categories, Services & Prices',
+  slots: 'Time Slots & Day Blocking',
+  media: 'Site Media & Offer Banner',
+  messages: 'Customer Messages',
+};
+
 export default function AdminPage({ onStorefrontRefresh }) {
   const [pin, setPin] = useState(() => sessionStorage.getItem('at_admin_pin') || '');
   const [pinInput, setPinInput] = useState('');
   const [authed, setAuthed] = useState(false);
-  const [tab, setTab] = useState('bookings');
+  const [tab, setTab] = useState('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  // Search & Filter states
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderSourceFilter, setOrderSourceFilter] = useState('all');
+  const [inventorySearch, setInventorySearch] = useState('');
+
   // Inventory form
   const [newProd, setNewProd] = useState({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' });
   const [editingProd, setEditingProd] = useState(null);
-
-  function handleImageUpload(file, isEditing) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const max = 480;
-        const scale = Math.min(1, max / Math.max(img.width, img.height));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-        if (isEditing) setEditingProd((prev) => ({ ...prev, image: dataUrl }));
-        else setNewProd((prev) => ({ ...prev, image: dataUrl }));
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  }
 
   // Offline POS form
   const [posItems, setPosItems] = useState([{ productId: '', qty: 1 }]);
@@ -99,6 +112,13 @@ export default function AdminPage({ onStorefrontRefresh }) {
       img.src = ev.target.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  function handleImageUpload(file, isEditing) {
+    compressAndSet(file, 480, (dataUrl) => {
+      if (isEditing) setEditingProd((prev) => ({ ...prev, image: dataUrl }));
+      else setNewProd((prev) => ({ ...prev, image: dataUrl }));
+    });
   }
 
   const loadAdmin = useCallback(async (activePin) => {
@@ -168,32 +188,102 @@ export default function AdminPage({ onStorefrontRefresh }) {
     }
   }
 
+  const switchTab = (next) => {
+    setTab(next);
+    setSidebarOpen(false);
+  };
+
+  // Safe derived lists (memoized before early return? Use safe defaults!)
+  const products = data?.products || [];
+  const bookings = data?.bookings || [];
+  const orders = data?.orders || [];
+  const categories = data?.categories || [];
+  const services = data?.services || [];
+  const messages = data?.messages || [];
+  const schedule = data?.schedule || { timeSlots: [], blockedDates: [], blockedSlots: {} };
+
+  const today = todayISO();
+  const totalRevenue = orders.filter((o) => o.status !== 'cancelled').reduce((sum, o) => sum + o.total, 0);
+  const todayRevenue = orders
+    .filter((o) => o.status !== 'cancelled' && (o.createdAt || '').slice(0, 10) === today)
+    .reduce((sum, o) => sum + o.total, 0);
+  const pendingBookingsCount = bookings.filter((b) => b.status === 'pending').length;
+  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
+  const lowStockProducts = products.filter((p) => p.stock <= 5);
+  const todaysBookings = bookings.filter((b) => b.date === today && b.status !== 'cancelled');
+
+  const filteredBookings = useMemo(() => {
+    const q = bookingSearch.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
+      if (!q) return true;
+      return (
+        b.id.toLowerCase().includes(q) ||
+        b.customerName.toLowerCase().includes(q) ||
+        (b.phone || '').toLowerCase().includes(q) ||
+        b.petName.toLowerCase().includes(q) ||
+        b.serviceName.toLowerCase().includes(q)
+      );
+    });
+  }, [bookings, bookingSearch, bookingStatusFilter]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (orderSourceFilter !== 'all' && o.source !== orderSourceFilter) return false;
+      if (!q) return true;
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.customerName.toLowerCase().includes(q) ||
+        (o.phone || '').toLowerCase().includes(q)
+      );
+    });
+  }, [orders, orderSearch, orderSourceFilter]);
+
+  const filteredProducts = useMemo(() => {
+    const q = inventorySearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.sku || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q)
+    );
+  }, [products, inventorySearch]);
+
+  const posTotal = posItems.reduce((sum, line) => {
+    const prod = products.find((p) => p.id === line.productId);
+    return sum + (prod ? prod.price * (Number(line.qty) || 0) : 0);
+  }, 0);
+
   if (!authed) {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--brand-light)', display: 'grid', placeItems: 'center', padding: 20 }}>
-        <div className="card" style={{ width: 'min(420px, 100%)', padding: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-            <div className="card-icon" style={{ marginBottom: 0 }}><ShieldCheck size={22} /></div>
+      <div className="admin-login-screen">
+        <div className="card" style={{ width: 'min(420px, 100%)', padding: 30, boxShadow: '0 22px 54px rgba(0,0,0,0.28)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
+            <span className="admin-logo-box" style={{ background: '#E0F7FA' }}>
+              <AlphaTailsLogo size="100%" color="#000000" />
+            </span>
             <div>
-              <h2>AlphaTails Admin</h2>
-              <span className="muted" style={{ fontSize: '0.85rem' }}>Store, Booking & Slot Management</span>
+              <h2 style={{ color: '#123b36' }}>AlphaTails Studio</h2>
+              <span className="muted" style={{ fontSize: '0.85rem' }}>Management Portal</span>
             </div>
           </div>
           {error && <div className="alert alert-error">{error}</div>}
           <form onSubmit={handleLogin}>
             <div className="form-group">
-              <label>Admin PIN (default: 1234)</label>
+              <label>Access PIN</label>
               <input
                 type="password"
                 className="input"
                 required
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter admin PIN"
+                placeholder="Enter access PIN"
               />
             </div>
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Sign In to Admin Panel
+            <button type="submit" className="btn btn-primary" style={{ width: '100%', background: '#123b36' }}>
+              Sign In
             </button>
           </form>
           <div style={{ marginTop: 16, textAlign: 'center' }}>
@@ -204,1021 +294,1042 @@ export default function AdminPage({ onStorefrontRefresh }) {
     );
   }
 
-  const products = data?.products || [];
-  const bookings = data?.bookings || [];
-  const orders = data?.orders || [];
-  const categories = data?.categories || [];
-  const services = data?.services || [];
-  const schedule = data?.schedule || { timeSlots: [], blockedDates: [], blockedSlots: {} };
-
-  const totalRevenue = orders
-    .filter((o) => o.status !== 'cancelled')
-    .reduce((sum, o) => sum + o.total, 0);
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'bookings', label: 'Bookings', icon: Calendar, count: pendingBookingsCount || bookings.length, alert: pendingBookingsCount > 0 },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag, count: pendingOrdersCount || orders.length, alert: pendingOrdersCount > 0 },
+    { id: 'inventory', label: 'Inventory', icon: Package, count: lowStockProducts.length || products.length, alert: lowStockProducts.length > 0 },
+    { id: 'pos', label: 'Offline Store POS', icon: Store },
+    { id: 'services', label: 'Services & Prices', icon: Scissors },
+    { id: 'slots', label: 'Slots & Blocking', icon: Clock },
+    { id: 'media', label: 'Site Media & Banner', icon: ImageIcon },
+    { id: 'messages', label: 'Customer Messages', icon: MessageSquare, count: messages.length },
+  ];
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f7fbfc' }}>
-      {/* Admin Topbar */}
-      <header className="site-header">
-        <div className="container header-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <ShieldCheck size={22} />
-            <strong style={{ fontSize: '1.15rem' }}>AlphaTails Admin Panel</strong>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Link to="/" className="btn btn-sm btn-outline" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', borderColor: 'rgba(255,255,255,0.35)' }}>
-              <ArrowLeft size={15} /> Storefront
-            </Link>
-            <button type="button" className="btn btn-sm btn-outline" onClick={handleLogout} style={{ background: '#fff', color: 'var(--brand)' }}>
-              <LogOut size={15} /> Logout
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="admin-shell">
+      {sidebarOpen && <div className="admin-sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
 
-      <div className="container" style={{ padding: '28px 20px 64px' }}>
-        {/* Summary Stats */}
-        <div className="grid-3" style={{ marginBottom: 24 }}>
-          <div className="card">
-            <span className="muted" style={{ fontSize: '0.85rem' }}>Active Bookings</span>
-            <strong style={{ fontSize: '1.6rem', color: 'var(--brand)' }}>
-              {bookings.filter((b) => b.status !== 'cancelled').length}
-            </strong>
-          </div>
-          <div className="card">
-            <span className="muted" style={{ fontSize: '0.85rem' }}>Total Orders (Online + Offline)</span>
-            <strong style={{ fontSize: '1.6rem', color: 'var(--brand)' }}>{orders.length}</strong>
-          </div>
-          <div className="card">
-            <span className="muted" style={{ fontSize: '0.85rem' }}>Store Revenue</span>
-            <strong style={{ fontSize: '1.6rem', color: 'var(--brand)' }}>{formatINR(totalRevenue)}</strong>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="tabs">
-          <button type="button" className={`tab-btn ${tab === 'bookings' ? 'active' : ''}`} onClick={() => setTab('bookings')}>
-            <Calendar size={15} style={{ marginRight: 6 }} /> Bookings ({bookings.length})
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'orders' ? 'active' : ''}`} onClick={() => setTab('orders')}>
-            <ShoppingBag size={15} style={{ marginRight: 6 }} /> Orders ({orders.length})
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>
-            <Package size={15} style={{ marginRight: 6 }} /> Inventory ({products.length})
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'pos' ? 'active' : ''}`} onClick={() => setTab('pos')}>
-            <Store size={15} style={{ marginRight: 6 }} /> Offline Store Sales
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'services' ? 'active' : ''}`} onClick={() => setTab('services')}>
-            <Scissors size={15} style={{ marginRight: 6 }} /> Services & Prices
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'slots' ? 'active' : ''}`} onClick={() => setTab('slots')}>
-            <Clock size={15} style={{ marginRight: 6 }} /> Slots & Blocking
-          </button>
-          <button type="button" className={`tab-btn ${tab === 'media' ? 'active' : ''}`} onClick={() => setTab('media')}>
-            <ImageIcon size={15} style={{ marginRight: 6 }} /> Site Media & Banner
+      {/* Left Sidebar (#123b36) */}
+      <aside className={`admin-sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <div className="admin-sidebar-brand">
+          <Link to="/" className="admin-brand-link">
+            <span className="admin-logo-box">
+              <AlphaTailsLogo size="100%" color="#000000" />
+            </span>
+            <span>
+              <span className="admin-brand-title">AlphaTails</span>
+              <span className="admin-brand-sub">Admin Workspace</span>
+            </span>
+          </Link>
+          <button type="button" className="admin-sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar">
+            <X size={18} />
           </button>
         </div>
 
-        {notice && <div className="alert alert-success">{notice}</div>}
-        {error && <div className="alert alert-error">{error}</div>}
-
-        {/* TAB 1: BOOKINGS */}
-        {tab === 'bookings' && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>ID & Date</th>
-                  <th>Customer & Pet</th>
-                  <th>Service & Size</th>
-                  <th>Price</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bookings.length === 0 ? (
-                  <tr><td colSpan={5} className="muted">No bookings yet.</td></tr>
-                ) : bookings.map((b) => (
-                  <tr key={b.id}>
-                    <td>
-                      <strong>{b.date}</strong> <span className="badge badge-teal">{b.timeSlot}</span>
-                      <div className="muted" style={{ fontSize: '0.78rem' }}>{b.id}</div>
-                    </td>
-                    <td>
-                      <strong>{b.customerName}</strong> ({b.phone})
-                      <div className="muted" style={{ fontSize: '0.84rem' }}>
-                        Pet: {b.petName} {b.petBreed ? `• ${b.petBreed}` : ''}
-                      </div>
-                    </td>
-                    <td>
-                      <strong>{b.serviceName}</strong>
-                      <div className="muted" style={{ fontSize: '0.82rem' }}>{b.categoryName} • {b.size}</div>
-                    </td>
-                    <td><strong>{formatINR(b.price)}</strong></td>
-                    <td>
-                      <select
-                        className="select"
-                        style={{ width: 140 }}
-                        value={b.status}
-                        onChange={(e) =>
-                          runAndReload(
-                            () => adminRequest(pin, `/api/admin/bookings/${b.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ status: e.target.value }),
-                            }),
-                            `Booking ${b.id} updated.`
-                          )
-                        }
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="confirmed">Confirmed</option>
-                        <option value="completed">Completed</option>
-                        <option value="cancelled">Cancelled</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* TAB 2: ORDERS */}
-        {tab === 'orders' && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Order ID & Source</th>
-                  <th>Customer</th>
-                  <th>Items</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length === 0 ? (
-                  <tr><td colSpan={5} className="muted">No orders recorded yet.</td></tr>
-                ) : orders.map((o) => (
-                  <tr key={o.id}>
-                    <td>
-                      <strong>{o.id}</strong>{' '}
-                      <span className={`badge ${o.source === 'offline' ? 'badge-teal' : 'badge-confirmed'}`}>
-                        {o.source}
-                      </span>
-                      <div className="muted" style={{ fontSize: '0.78rem' }}>
-                        {new Date(o.createdAt).toLocaleString()}
-                      </div>
-                    </td>
-                    <td>
-                      <strong>{o.customerName}</strong>
-                      {o.phone && <div className="muted" style={{ fontSize: '0.82rem' }}>{o.phone}</div>}
-                      {o.address && <div className="muted" style={{ fontSize: '0.8rem' }}>{o.address}</div>}
-                    </td>
-                    <td>
-                      {o.items.map((it) => (
-                        <div key={it.productId} style={{ fontSize: '0.85rem' }}>
-                          {it.name} × {it.qty} ({formatINR(it.price * it.qty)})
-                        </div>
-                      ))}
-                    </td>
-                    <td><strong>{formatINR(o.total)}</strong></td>
-                    <td>
-                      <select
-                        className="select"
-                        style={{ width: 140 }}
-                        value={o.status}
-                        onChange={(e) =>
-                          runAndReload(
-                            () => adminRequest(pin, `/api/admin/orders/${o.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ status: e.target.value }),
-                            }),
-                            `Order ${o.id} updated.`
-                          )
-                        }
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="processing">Processing</option>
-                        <option value="completed">Completed</option>
-                        <option value="cancelled">Cancelled (Restock)</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* TAB 3: INVENTORY */}
-        {tab === 'inventory' && (
-          <div style={{ display: 'grid', gap: 22 }}>
-            <div className="card">
-              <h3 style={{ marginBottom: 14 }}>{editingProd ? `Edit Product: ${editingProd.name}` : 'Add New Product'}</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (editingProd) {
-                    runAndReload(
-                      () => adminRequest(pin, `/api/admin/products/${editingProd.id}`, {
-                        method: 'PUT',
-                        body: JSON.stringify(editingProd),
-                      }),
-                      'Product updated!'
-                    ).then(() => setEditingProd(null));
-                  } else {
-                    runAndReload(
-                      () => adminRequest(pin, '/api/admin/products', {
-                        method: 'POST',
-                        body: JSON.stringify(newProd),
-                      }),
-                      'Product added to inventory!'
-                    ).then(() => setNewProd({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' }));
-                  }
-                }}
+        <nav className="admin-nav">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`admin-nav-btn ${tab === item.id ? 'active' : ''}`}
+                onClick={() => switchTab(item.id)}
               >
-                <div className="grid-3" style={{ gap: 12 }}>
-                  <div className="form-group">
-                    <label>Product Name *</label>
-                    <input
-                      className="input"
-                      required
-                      value={editingProd ? editingProd.name : newProd.name}
-                      onChange={(e) => editingProd
-                        ? setEditingProd({ ...editingProd, name: e.target.value })
-                        : setNewProd({ ...newProd, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Category</label>
-                    <input
-                      className="input"
-                      value={editingProd ? editingProd.category : newProd.category}
-                      onChange={(e) => editingProd
-                        ? setEditingProd({ ...editingProd, category: e.target.value })
-                        : setNewProd({ ...newProd, category: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>SKU</label>
-                    <input
-                      className="input"
-                      value={editingProd ? editingProd.sku : newProd.sku}
-                      onChange={(e) => editingProd
-                        ? setEditingProd({ ...editingProd, sku: e.target.value })
-                        : setNewProd({ ...newProd, sku: e.target.value })}
-                      placeholder="Auto if empty"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Price (₹) *</label>
-                    <input
-                      type="number"
-                      className="input"
-                      required
-                      min="0"
-                      value={editingProd ? editingProd.price : newProd.price}
-                      onChange={(e) => editingProd
-                        ? setEditingProd({ ...editingProd, price: e.target.value })
-                        : setNewProd({ ...newProd, price: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Stock Qty *</label>
-                    <input
-                      type="number"
-                      className="input"
-                      required
-                      min="0"
-                      value={editingProd ? editingProd.stock : newProd.stock}
-                      onChange={(e) => editingProd
-                        ? setEditingProd({ ...editingProd, stock: e.target.value })
-                        : setNewProd({ ...newProd, stock: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Description</label>
-                    <input
-                      className="input"
-                      value={editingProd ? editingProd.description : newProd.description}
-                      onChange={(e) => editingProd
-                        ? setEditingProd({ ...editingProd, description: e.target.value })
-                        : setNewProd({ ...newProd, description: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                    <label>Product Image (Paste URL or Upload Photo)</label>
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <input
-                        className="input"
-                        style={{ flex: 1, minWidth: 220 }}
-                        placeholder="https://example.com/product.jpg (or upload below)"
-                        value={editingProd ? (editingProd.image || '') : newProd.image}
-                        onChange={(e) => editingProd
-                          ? setEditingProd({ ...editingProd, image: e.target.value })
-                          : setNewProd({ ...newProd, image: e.target.value })}
-                      />
-                      <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
-                        Upload Image
-                        <input
-                          type="file"
-                          accept="image/*"
-                          hidden
-                          onChange={(e) => handleImageUpload(e.target.files?.[0], Boolean(editingProd))}
-                        />
-                      </label>
-                      {(editingProd ? editingProd.image : newProd.image) && (
-                        <img
-                          src={editingProd ? editingProd.image : newProd.image}
-                          alt="Preview"
-                          style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }}
-                        />
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button type="submit" className="btn btn-primary btn-sm">
-                    <Plus size={15} /> {editingProd ? 'Save Changes' : 'Add Product'}
-                  </button>
-                  {editingProd && (
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingProd(null)}>
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </form>
-            </div>
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>SKU & Name</th>
-                    <th>Category</th>
-                    <th>Price</th>
-                    <th>Stock</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {products.map((p) => (
-                    <tr key={p.id}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          {p.image && (
-                            <img
-                              src={p.image}
-                              alt={p.name}
-                              style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--border)' }}
-                            />
-                          )}
-                          <div>
-                            <strong>{p.name}</strong>
-                            <div className="muted" style={{ fontSize: '0.78rem' }}>{p.sku}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td>{p.category}</td>
-                      <td><strong>{formatINR(p.price)}</strong></td>
-                      <td>
-                        <span className={`badge ${p.stock <= 5 ? 'badge-pending' : 'badge-completed'}`}>
-                          {p.stock} units
-                        </span>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingProd(p)}>
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/products/${p.id}`, { method: 'DELETE' }), 'Product deleted.')}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 4: OFFLINE STORE POS */}
-        {tab === 'pos' && (
-          <div className="card">
-            <h3 style={{ marginBottom: 8 }}>Offline Store Sales (POS Inventory Input)</h3>
-            <p className="muted" style={{ marginBottom: 18 }}>
-              Record walk-in store purchases here. Stock is automatically deducted from your live inventory.
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const validItems = posItems.filter((i) => i.productId && i.qty > 0);
-                runAndReload(
-                  () => adminRequest(pin, '/api/admin/offline-sale', {
-                    method: 'POST',
-                    body: JSON.stringify({ ...posCustomer, items: validItems }),
-                  }),
-                  'Offline store sale recorded & inventory updated!'
-                ).then(() => setPosItems([{ productId: '', qty: 1 }]));
-              }}
-            >
-              <div className="grid-3" style={{ gap: 12, marginBottom: 14 }}>
-                <div className="form-group">
-                  <label>Customer Name</label>
-                  <input
-                    className="input"
-                    value={posCustomer.customerName}
-                    onChange={(e) => setPosCustomer({ ...posCustomer, customerName: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Phone (optional)</label>
-                  <input
-                    className="input"
-                    value={posCustomer.phone}
-                    onChange={(e) => setPosCustomer({ ...posCustomer, phone: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Payment Method</label>
-                  <select
-                    className="select"
-                    value={posCustomer.paymentMethod}
-                    onChange={(e) => setPosCustomer({ ...posCustomer, paymentMethod: e.target.value })}
-                  >
-                    <option>Store Cash</option>
-                    <option>Store UPI</option>
-                    <option>Card</option>
-                  </select>
-                </div>
-              </div>
-
-              {posItems.map((line, idx) => (
-                <div key={idx} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
-                  <select
-                    className="select"
-                    style={{ flex: 2, minWidth: 220 }}
-                    required
-                    value={line.productId}
-                    onChange={(e) => {
-                      const next = [...posItems];
-                      next[idx].productId = e.target.value;
-                      setPosItems(next);
-                    }}
-                  >
-                    <option value="">-- Select Product --</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id} disabled={p.stock <= 0}>
-                        {p.name} — {formatINR(p.price)} (Stock: {p.stock})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    className="input"
-                    style={{ width: 90 }}
-                    min="1"
-                    value={line.qty}
-                    onChange={(e) => {
-                      const next = [...posItems];
-                      next[idx].qty = Number(e.target.value);
-                      setPosItems(next);
-                    }}
-                  />
-                  {posItems.length > 1 && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() => setPosItems(posItems.filter((_, i) => i !== idx))}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))}
-
-              <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => setPosItems([...posItems, { productId: '', qty: 1 }])}
-                >
-                  <Plus size={15} /> Add Another Item
-                </button>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Record Offline Sale
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* TAB 5: SERVICES & PRICES */}
-        {tab === 'services' && (
-          <div style={{ display: 'grid', gap: 22 }}>
-            <div className="card">
-              <h3 style={{ marginBottom: 12 }}>Manage Categories (Add, Rename, Delete)</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  runAndReload(
-                    () => adminRequest(pin, '/api/admin/categories', {
-                      method: 'POST',
-                      body: JSON.stringify(newCategory),
-                    }),
-                    `Category "${newCategory.name}" added!`
-                  ).then(() => setNewCategory({ name: '', description: '' }));
-                }}
-                style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}
-              >
-                <input
-                  className="input"
-                  style={{ flex: 1, minWidth: 180 }}
-                  required
-                  placeholder="New category name (e.g. Spa & Massage)"
-                  value={newCategory.name}
-                  onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })}
-                />
-                <input
-                  className="input"
-                  style={{ flex: 1.4, minWidth: 200 }}
-                  placeholder="Short description (optional)"
-                  value={newCategory.description}
-                  onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })}
-                />
-                <button type="submit" className="btn btn-primary btn-sm">
-                  <Plus size={15} /> Add Category
-                </button>
-              </form>
-
-              <div className="grid-3" style={{ gap: 12 }}>
-                {categories.map((c) => (
-                  <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
-                    <div className="form-group" style={{ marginBottom: 8 }}>
-                      <label>Category Name</label>
-                      <input
-                        className="input"
-                        defaultValue={c.name}
-                        onBlur={(e) => {
-                          if (e.target.value.trim() && e.target.value.trim() !== c.name) {
-                            runAndReload(
-                              () => adminRequest(pin, `/api/admin/categories/${c.id}`, {
-                                method: 'PUT',
-                                body: JSON.stringify({ name: e.target.value.trim() }),
-                              }),
-                              'Category renamed!'
-                            );
-                          }
-                        }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                      <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        title="Delete category"
-                        onClick={() =>
-                          runAndReload(
-                            () => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }),
-                            `Category "${c.name}" deleted.`
-                          )
-                        }
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {editingService && (
-              <div className="card" style={{ borderColor: 'var(--brand)', borderWidth: 2 }}>
-                <h3 style={{ marginBottom: 12 }}>Edit Service: {editingService.name}</h3>
-                <div className="grid-2" style={{ gap: 12 }}>
-                  <div className="form-group">
-                    <label>Service Name</label>
-                    <input
-                      className="input"
-                      value={editingService.name}
-                      onChange={(e) => setEditingService({ ...editingService, name: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Category</label>
-                    <select
-                      className="select"
-                      value={editingService.categoryId}
-                      onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value })}
-                    >
-                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label>Description</label>
-                  <input
-                    className="input"
-                    value={editingService.description}
-                    onChange={(e) => setEditingService({ ...editingService, description: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Size Prices (₹)</label>
-                  <div className="grid-2" style={{ gap: 10 }}>
-                    {Object.entries(editingService.prices).map(([sizeKey, val]) => (
-                      <div key={sizeKey} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <span style={{ minWidth: 140, fontWeight: 600, fontSize: '0.88rem' }}>{sizeKey}</span>
-                        <input
-                          type="number"
-                          className="input"
-                          value={val}
-                          onChange={(e) =>
-                            setEditingService({
-                              ...editingService,
-                              prices: { ...editingService.prices, [sizeKey]: Number(e.target.value) },
-                            })
-                          }
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() =>
-                      runAndReload(
-                        () => adminRequest(pin, `/api/admin/services/${editingService.id}`, {
-                          method: 'PUT',
-                          body: JSON.stringify(editingService),
-                        }),
-                        'Service & prices updated!'
-                      ).then(() => setEditingService(null))
-                    }
-                  >
-                    Save Service
-                  </button>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingService(null)}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="card">
-              <h3 style={{ marginBottom: 12 }}>Add New Service</h3>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const prices = {};
-                  for (const pair of newService.pricesText.split(',')) {
-                    const [k, v] = pair.split(':');
-                    if (k && v && !Number.isNaN(Number(v.trim()))) {
-                      prices[k.trim()] = Number(v.trim());
-                    }
-                  }
-                  runAndReload(
-                    () => adminRequest(pin, '/api/admin/services', {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        categoryId: newService.categoryId,
-                        name: newService.name,
-                        description: newService.description,
-                        prices,
-                      }),
-                    }),
-                    'New service added!'
-                  ).then(() => setNewService({ ...newService, name: '', description: '' }));
-                }}
-              >
-                <div className="grid-2" style={{ gap: 12 }}>
-                  <div className="form-group">
-                    <label>Category</label>
-                    <select
-                      className="select"
-                      value={newService.categoryId}
-                      onChange={(e) => setNewService({ ...newService, categoryId: e.target.value })}
-                    >
-                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Service Name *</label>
-                    <input
-                      className="input"
-                      required
-                      value={newService.name}
-                      onChange={(e) => setNewService({ ...newService, name: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label>Prices Format (Size: Amount, ...)</label>
-                  <input
-                    className="input"
-                    value={newService.pricesText}
-                    onChange={(e) => setNewService({ ...newService, pricesText: e.target.value })}
-                  />
-                </div>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  <Plus size={15} /> Add Service
-                </button>
-              </form>
-            </div>
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Service Name</th>
-                    <th>Category</th>
-                    <th>Pricing</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {services.map((s) => (
-                    <tr key={s.id}>
-                      <td>
-                        <strong>{s.name}</strong>
-                        <div className="muted" style={{ fontSize: '0.8rem' }}>{s.description}</div>
-                      </td>
-                      <td>{categories.find((c) => c.id === s.categoryId)?.name || s.categoryId}</td>
-                      <td>
-                        {Object.entries(s.prices).map(([k, v]) => (
-                          <div key={k} style={{ fontSize: '0.84rem' }}>{k}: <strong>{formatINR(v)}</strong></div>
-                        ))}
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                          <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingService(s)}>
-                            Edit Name & Prices
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/services/${s.id}`, { method: 'DELETE' }), 'Service removed.')}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 6: SLOTS & AVAILABILITY */}
-        {tab === 'slots' && (
-          <div className="grid-2" style={{ alignItems: 'start' }}>
-            {/* Manage Master Time Slots */}
-            <div className="card">
-              <h3 style={{ marginBottom: 10 }}>Grooming Time Slots</h3>
-              <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
-                Add or remove daily grooming time slots shown on the Appointment page.
-              </p>
-              <form
-                style={{ display: 'flex', gap: 8, marginBottom: 16 }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  runAndReload(
-                    () => adminRequest(pin, '/api/admin/schedule/slots', {
-                      method: 'POST',
-                      body: JSON.stringify({ slot: newSlotLabel }),
-                    }),
-                    `Slot "${newSlotLabel}" added!`
-                  ).then(() => setNewSlotLabel(''));
-                }}
-              >
-                <input
-                  className="input"
-                  placeholder="e.g. 07:00 PM"
-                  value={newSlotLabel}
-                  onChange={(e) => setNewSlotLabel(e.target.value)}
-                />
-                <button type="submit" className="btn btn-primary btn-sm">Add Slot</button>
-              </form>
-
-              <div style={{ display: 'grid', gap: 8 }}>
-                {schedule.timeSlots.map((slot) => (
-                  <div
-                    key={slot}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '8px 12px',
-                      border: '1px solid var(--border)',
-                      borderRadius: 10,
-                    }}
-                  >
-                    <strong>{slot}</strong>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger"
-                      onClick={() =>
-                        runAndReload(
-                          () => adminRequest(pin, '/api/admin/schedule/slots', {
-                            method: 'DELETE',
-                            body: JSON.stringify({ slot }),
-                          }),
-                          `Slot "${slot}" removed.`
-                        )
-                      }
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Block Entire Days or Specific Slots */}
-            <div className="card">
-              <h3 style={{ marginBottom: 10 }}>Block Days or Specific Slots</h3>
-              <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
-                Select a date to block the entire day or toggle individual slots when unavailable.
-              </p>
-
-              <div className="form-group">
-                <label>Select Date</label>
-                <input
-                  type="date"
-                  className="input"
-                  value={manageDate}
-                  onChange={(e) => setManageDate(e.target.value)}
-                />
-              </div>
-
-              {(() => {
-                const isDayBlocked = schedule.blockedDates.includes(manageDate);
-                const blockedForDay = schedule.blockedSlots[manageDate] || [];
-                return (
-                  <>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${isDayBlocked ? 'btn-primary' : 'btn-danger'}`}
-                      style={{ marginBottom: 16 }}
-                      onClick={() =>
-                        runAndReload(
-                          () => adminRequest(pin, '/api/admin/schedule/block-date', {
-                            method: 'POST',
-                            body: JSON.stringify({ date: manageDate, blocked: !isDayBlocked }),
-                          }),
-                          isDayBlocked ? `Unblocked ${manageDate}` : `Blocked entire day ${manageDate}`
-                        )
-                      }
-                    >
-                      {isDayBlocked ? <Unlock size={15} /> : <Lock size={15} />}
-                      {isDayBlocked ? `Unblock Entire Day (${manageDate})` : `Block Entire Day (${manageDate})`}
-                    </button>
-
-                    <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 8 }}>
-                      Toggle Individual Slots on {manageDate}:
-                    </strong>
-                    <div className="slot-grid" style={{ marginBottom: 18 }}>
-                      {schedule.timeSlots.map((slot) => {
-                        const isSlotBlocked = blockedForDay.includes(slot);
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            className={`pill-btn ${isSlotBlocked ? '' : 'active'}`}
-                            style={isSlotBlocked ? { background: '#ffebee', color: 'var(--danger)', borderColor: 'rgba(198,40,40,0.3)' } : {}}
-                            onClick={() =>
-                              runAndReload(
-                                () => adminRequest(pin, '/api/admin/schedule/block-slot', {
-                                  method: 'POST',
-                                  body: JSON.stringify({ date: manageDate, timeSlot: slot, blocked: !isSlotBlocked }),
-                                }),
-                                isSlotBlocked ? `Unblocked ${slot} on ${manageDate}` : `Blocked ${slot} on ${manageDate}`
-                              )
-                            }
-                          >
-                            {slot} {isSlotBlocked ? '(Blocked)' : '(Open)'}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {schedule.blockedDates.length > 0 && (
-                      <div className="alert alert-info" style={{ marginBottom: 0 }}>
-                        <strong>Blocked Dates:</strong> {schedule.blockedDates.join(', ')}
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 7: SITE MEDIA & OFFER BANNER */}
-        {tab === 'media' && (
-          <div style={{ display: 'grid', gap: 22 }}>
-            {/* Offer / Advertising Banner */}
-            <div className="card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
-                <div>
-                  <h3>Homepage Offer / Advertising Banner</h3>
-                  <p className="muted" style={{ fontSize: '0.88rem' }}>
-                    Displays an image-only promotional banner on the Home page. Clicking it redirects customers straight to the linked product.
-                  </p>
-                </div>
-                <label className="toggle-pill">
-                  <input
-                    type="checkbox"
-                    checked={promoBannerForm.enabled}
-                    onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, enabled: e.target.checked }))}
-                  />
-                  <span>{promoBannerForm.enabled ? 'Banner: ON' : 'Banner: OFF'}</span>
-                </label>
-              </div>
-
-              <div className="grid-2" style={{ gap: 14 }}>
-                <div className="form-group">
-                  <label>Banner Image (Paste URL or Upload)</label>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      className="input"
-                      style={{ flex: 1, minWidth: 200 }}
-                      placeholder="https://example.com/offer-banner.jpg"
-                      value={promoBannerForm.image}
-                      onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, image: e.target.value }))}
-                    />
-                    <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
-                      Upload Banner
-                      <input
-                        type="file"
-                        accept="image/*"
-                        hidden
-                        onChange={(e) =>
-                          compressAndSet(e.target.files?.[0], 1200, (url) =>
-                            setPromoBannerForm((prev) => ({ ...prev, image: url }))
-                          )
-                        }
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label>Redirect to Product When Clicked</label>
-                  <select
-                    className="select"
-                    value={promoBannerForm.productId}
-                    onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, productId: e.target.value }))}
-                  >
-                    <option value="">-- Select Product --</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({formatINR(p.price)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {promoBannerForm.image && (
-                <div style={{ margin: '8px 0 16px' }}>
-                  <span className="muted" style={{ display: 'block', fontSize: '0.82rem', marginBottom: 6 }}>
-                    Live Banner Preview (image only, no text overlay):
+                <Icon size={18} />
+                <span>{item.label}</span>
+                {item.count !== undefined && item.count > 0 && (
+                  <span className={`admin-nav-count ${item.alert ? 'alert' : ''}`}>
+                    {item.count}
                   </span>
-                  <img
-                    src={promoBannerForm.image}
-                    alt="Promo banner preview"
-                    style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 14, border: '1px solid var(--border)' }}
-                  />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="admin-sidebar-footer">
+          <Link to="/" className="admin-footer-btn">
+            <ArrowLeft size={16} /> View Storefront
+          </Link>
+          <button type="button" className="admin-footer-btn" onClick={handleLogout}>
+            <LogOut size={16} /> Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="admin-main">
+        <header className="admin-topbar">
+          <div className="admin-topbar-left">
+            <button type="button" className="admin-menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="Open menu">
+              <Menu size={20} />
+            </button>
+            <div>
+              <h1>{TAB_TITLES[tab]}</h1>
+              <span className="admin-topbar-sub">Today: {today} • Live Cloudflare Sync</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.28)' }}
+            onClick={() => loadAdmin(pin).then(() => flash('Data refreshed!'))}
+          >
+            <RefreshCw size={14} /> Refresh
+          </button>
+        </header>
+
+        <div className="admin-content">
+          {notice && <div className="alert alert-success">{notice}</div>}
+          {error && <div className="alert alert-error">{error}</div>}
+
+          {/* TAB: DASHBOARD */}
+          {tab === 'dashboard' && (
+            <div style={{ display: 'grid', gap: 22 }}>
+              <div className="admin-kpi-grid">
+                <div className="admin-kpi-card">
+                  <span className="admin-kpi-label">Total Revenue</span>
+                  <span className="admin-kpi-val">{formatINR(totalRevenue)}</span>
+                  <span className="admin-kpi-hint">Today: {formatINR(todayRevenue)}</span>
+                </div>
+                <div className="admin-kpi-card">
+                  <span className="admin-kpi-label">Today's Bookings</span>
+                  <span className="admin-kpi-val">{todaysBookings.length}</span>
+                  <span className="admin-kpi-hint">{pendingBookingsCount} pending approval</span>
+                </div>
+                <div className="admin-kpi-card">
+                  <span className="admin-kpi-label">Orders (Online + Offline)</span>
+                  <span className="admin-kpi-val">{orders.length}</span>
+                  <span className="admin-kpi-hint">{pendingOrdersCount} pending fulfillment</span>
+                </div>
+                <div className="admin-kpi-card">
+                  <span className="admin-kpi-label">Low Stock Alerts</span>
+                  <span className="admin-kpi-val" style={{ color: lowStockProducts.length ? '#c62828' : '#123b36' }}>
+                    {lowStockProducts.length}
+                  </span>
+                  <span className="admin-kpi-hint">Items with 5 or fewer left</span>
+                </div>
+              </div>
+
+              <div className="card">
+                <h3 style={{ marginBottom: 14 }}>Quick Actions</h3>
+                <div className="quick-action-grid">
+                  <button type="button" className="quick-action-btn" onClick={() => switchTab('pos')}>
+                    <Store size={18} /> Record Offline Sale
+                  </button>
+                  <button type="button" className="quick-action-btn" onClick={() => switchTab('inventory')}>
+                    <Plus size={18} /> Add / Restock Product
+                  </button>
+                  <button type="button" className="quick-action-btn" onClick={() => switchTab('slots')}>
+                    <Lock size={18} /> Block Day / Time Slot
+                  </button>
+                  <button type="button" className="quick-action-btn" onClick={() => switchTab('media')}>
+                    <ImageIcon size={18} /> Toggle Offer Banner
+                  </button>
+                </div>
+              </div>
+
+              {lowStockProducts.length > 0 && (
+                <div className="card" style={{ borderColor: '#ef9a9a' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, color: '#c62828' }}>
+                    <AlertTriangle size={20} />
+                    <h3 style={{ color: '#c62828' }}>Low Stock Products (Action Needed)</h3>
+                  </div>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {lowStockProducts.map((p) => (
+                      <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: '#fff5f5', borderRadius: 10 }}>
+                        <span><strong>{p.name}</strong> ({p.sku})</span>
+                        <span className="badge badge-cancelled">{p.stock} left</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
+              <div className="grid-2">
+                <div className="card">
+                  <h3 style={{ marginBottom: 12 }}>Recent Bookings</h3>
+                  {bookings.length === 0 ? (
+                    <p className="muted">No bookings yet.</p>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {bookings.slice(0, 5).map((b) => (
+                        <div key={b.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 10 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <strong>{b.petName} — {b.serviceName}</strong>
+                            <span className={`badge badge-${b.status}`}>{b.status}</span>
+                          </div>
+                          <div className="muted" style={{ fontSize: '0.82rem' }}>
+                            {b.date} • {b.timeSlot} • {b.customerName} ({formatINR(b.price)})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="card">
+                  <h3 style={{ marginBottom: 12 }}>Recent Orders</h3>
+                  {orders.length === 0 ? (
+                    <p className="muted">No orders yet.</p>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {orders.slice(0, 5).map((o) => (
+                        <div key={o.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 10 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <strong>{o.customerName} ({o.source})</strong>
+                            <span className={`badge badge-${o.status}`}>{o.status}</span>
+                          </div>
+                          <div className="muted" style={{ fontSize: '0.82rem' }}>
+                            {o.id} • {o.items.length} item(s) • <strong>{formatINR(o.total)}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: BOOKINGS */}
+          {tab === 'bookings' && (
+            <div>
+              <div className="admin-toolbar">
+                <div className="admin-search">
+                  <Search size={16} />
+                  <input
+                    className="input"
+                    placeholder="Search customer, pet, phone, service..."
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <select className="select" style={{ width: 150 }} value={bookingStatusFilter} onChange={(e) => setBookingStatusFilter(e.target.value)}>
+                    <option value="all">All Statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="confirmed">Confirmed</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      downloadCSV(
+                        `alphatails-bookings-${today}.csv`,
+                        ['ID', 'Date', 'Slot', 'Customer', 'Phone', 'Pet', 'Breed', 'Service', 'Size', 'Price', 'Status'],
+                        filteredBookings.map((b) => [b.id, b.date, b.timeSlot, b.customerName, b.phone, b.petName, b.petBreed, b.serviceName, b.size, b.price, b.status])
+                      )
+                    }
+                  >
+                    <Download size={14} /> Export CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID & Date</th>
+                      <th>Customer & Pet</th>
+                      <th>Service & Size</th>
+                      <th>Price</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBookings.length === 0 ? (
+                      <tr><td colSpan={5} className="muted">No matching bookings.</td></tr>
+                    ) : filteredBookings.map((b) => (
+                      <tr key={b.id}>
+                        <td>
+                          <strong>{b.date}</strong> <span className="badge badge-teal">{b.timeSlot}</span>
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>{b.id}</div>
+                        </td>
+                        <td>
+                          <strong>{b.customerName}</strong> ({b.phone})
+                          <div className="muted" style={{ fontSize: '0.84rem' }}>
+                            Pet: {b.petName} {b.petBreed ? `• ${b.petBreed}` : ''}
+                          </div>
+                          {b.notes && <div className="muted" style={{ fontSize: '0.78rem' }}>Note: {b.notes}</div>}
+                        </td>
+                        <td>
+                          <strong>{b.serviceName}</strong>
+                          <div className="muted" style={{ fontSize: '0.82rem' }}>{b.categoryName} • {b.size}</div>
+                        </td>
+                        <td><strong>{formatINR(b.price)}</strong></td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ width: 140 }}
+                            value={b.status}
+                            onChange={(e) =>
+                              runAndReload(
+                                () => adminRequest(pin, `/api/admin/bookings/${b.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ status: e.target.value }),
+                                }),
+                                `Booking ${b.id} updated.`
+                              )
+                            }
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="confirmed">Confirmed</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: ORDERS */}
+          {tab === 'orders' && (
+            <div>
+              <div className="admin-toolbar">
+                <div className="admin-search">
+                  <Search size={16} />
+                  <input
+                    className="input"
+                    placeholder="Search order ID, customer, phone..."
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <select className="select" style={{ width: 150 }} value={orderSourceFilter} onChange={(e) => setOrderSourceFilter(e.target.value)}>
+                    <option value="all">All Sources</option>
+                    <option value="online">Online Store</option>
+                    <option value="offline">Offline POS</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      downloadCSV(
+                        `alphatails-orders-${today}.csv`,
+                        ['OrderID', 'Source', 'Date', 'Customer', 'Phone', 'Items', 'Total', 'Payment', 'Status'],
+                        filteredOrders.map((o) => [
+                          o.id, o.source, o.createdAt, o.customerName, o.phone,
+                          o.items.map((i) => `${i.name} x${i.qty}`).join('; '),
+                          o.total, o.paymentMethod, o.status,
+                        ])
+                      )
+                    }
+                  >
+                    <Download size={14} /> Export CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Order ID & Source</th>
+                      <th>Customer</th>
+                      <th>Items</th>
+                      <th>Total</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredOrders.length === 0 ? (
+                      <tr><td colSpan={5} className="muted">No matching orders.</td></tr>
+                    ) : filteredOrders.map((o) => (
+                      <tr key={o.id}>
+                        <td>
+                          <strong>{o.id}</strong>{' '}
+                          <span className={`badge ${o.source === 'offline' ? 'badge-teal' : 'badge-confirmed'}`}>
+                            {o.source}
+                          </span>
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>
+                            {new Date(o.createdAt).toLocaleString()}
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{o.customerName}</strong>
+                          {o.phone && <div className="muted" style={{ fontSize: '0.82rem' }}>{o.phone}</div>}
+                          {o.address && <div className="muted" style={{ fontSize: '0.8rem' }}>{o.address}</div>}
+                        </td>
+                        <td>
+                          {o.items.map((it) => (
+                            <div key={it.productId} style={{ fontSize: '0.85rem' }}>
+                              {it.name} × {it.qty} ({formatINR(it.price * it.qty)})
+                            </div>
+                          ))}
+                        </td>
+                        <td><strong>{formatINR(o.total)}</strong></td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ width: 150 }}
+                            value={o.status}
+                            onChange={(e) =>
+                              runAndReload(
+                                () => adminRequest(pin, `/api/admin/orders/${o.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({ status: e.target.value }),
+                                }),
+                                `Order ${o.id} updated.`
+                              )
+                            }
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="processing">Processing</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled (Restock)</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: INVENTORY */}
+          {tab === 'inventory' && (
+            <div style={{ display: 'grid', gap: 22 }}>
+              <div className="card">
+                <h3 style={{ marginBottom: 14 }}>{editingProd ? `Edit Product: ${editingProd.name}` : 'Add New Product'}</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (editingProd) {
+                      runAndReload(
+                        () => adminRequest(pin, `/api/admin/products/${editingProd.id}`, {
+                          method: 'PUT',
+                          body: JSON.stringify(editingProd),
+                        }),
+                        'Product updated!'
+                      ).then(() => setEditingProd(null));
+                    } else {
+                      runAndReload(
+                        () => adminRequest(pin, '/api/admin/products', {
+                          method: 'POST',
+                          body: JSON.stringify(newProd),
+                        }),
+                        'Product added to inventory!'
+                      ).then(() => setNewProd({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' }));
+                    }
+                  }}
+                >
+                  <div className="grid-3" style={{ gap: 12 }}>
+                    <div className="form-group">
+                      <label>Product Name *</label>
+                      <input className="input" required value={editingProd ? editingProd.name : newProd.name} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, name: e.target.value }) : setNewProd({ ...newProd, name: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Category</label>
+                      <input className="input" value={editingProd ? editingProd.category : newProd.category} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, category: e.target.value }) : setNewProd({ ...newProd, category: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>SKU</label>
+                      <input className="input" value={editingProd ? editingProd.sku : newProd.sku} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, sku: e.target.value }) : setNewProd({ ...newProd, sku: e.target.value })} placeholder="Auto if empty" />
+                    </div>
+                    <div className="form-group">
+                      <label>Price (₹) *</label>
+                      <input type="number" className="input" required min="0" value={editingProd ? editingProd.price : newProd.price} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, price: e.target.value }) : setNewProd({ ...newProd, price: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Stock Qty *</label>
+                      <input type="number" className="input" required min="0" value={editingProd ? editingProd.stock : newProd.stock} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, stock: e.target.value }) : setNewProd({ ...newProd, stock: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Description</label>
+                      <input className="input" value={editingProd ? editingProd.description : newProd.description} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, description: e.target.value }) : setNewProd({ ...newProd, description: e.target.value })} />
+                    </div>
+                    <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                      <label>Product Image (Paste URL or Upload Photo)</label>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input
+                          className="input"
+                          style={{ flex: 1, minWidth: 220 }}
+                          placeholder="https://example.com/product.jpg (or upload below)"
+                          value={editingProd ? (editingProd.image || '') : newProd.image}
+                          onChange={(e) => editingProd ? setEditingProd({ ...editingProd, image: e.target.value }) : setNewProd({ ...newProd, image: e.target.value })}
+                        />
+                        <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                          Upload Image
+                          <input type="file" accept="image/*" hidden onChange={(e) => handleImageUpload(e.target.files?.[0], Boolean(editingProd))} />
+                        </label>
+                        {(editingProd ? editingProd.image : newProd.image) && (
+                          <img src={editingProd ? editingProd.image : newProd.image} alt="Preview" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                      <Plus size={15} /> {editingProd ? 'Save Changes' : 'Add Product'}
+                    </button>
+                    {editingProd && (
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingProd(null)}>Cancel</button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
               <div>
+                <div className="admin-toolbar">
+                  <div className="admin-search">
+                    <Search size={16} />
+                    <input className="input" placeholder="Search inventory by name, SKU, category..." value={inventorySearch} onChange={(e) => setInventorySearch(e.target.value)} />
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>SKU & Name</th>
+                        <th>Category</th>
+                        <th>Price</th>
+                        <th>Quick Stock Adjust</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredProducts.map((p) => (
+                        <tr key={p.id}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              {p.image && <img src={p.image} alt={p.name} style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--border)' }} />}
+                              <div>
+                                <strong>{p.name}</strong>
+                                <div className="muted" style={{ fontSize: '0.78rem' }}>{p.sku}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{p.category}</td>
+                          <td><strong>{formatINR(p.price)}</strong></td>
+                          <td>
+                            <div className="stock-stepper">
+                              <button
+                                type="button"
+                                className="stock-step-btn"
+                                disabled={p.stock <= 0}
+                                onClick={() =>
+                                  runAndReload(
+                                    () => adminRequest(pin, `/api/admin/products/${p.id}`, {
+                                      method: 'PUT',
+                                      body: JSON.stringify({ stock: Math.max(0, p.stock - 1) }),
+                                    }),
+                                    `Stock updated for ${p.name}`
+                                  )
+                                }
+                              >
+                                <Minus size={13} />
+                              </button>
+                              <span className={`badge ${p.stock <= 5 ? 'badge-pending' : 'badge-completed'}`}>
+                                {p.stock} units
+                              </span>
+                              <button
+                                type="button"
+                                className="stock-step-btn"
+                                onClick={() =>
+                                  runAndReload(
+                                    () => adminRequest(pin, `/api/admin/products/${p.id}`, {
+                                      method: 'PUT',
+                                      body: JSON.stringify({ stock: p.stock + 1 }),
+                                    }),
+                                    `Stock updated for ${p.name}`
+                                  )
+                                }
+                              >
+                                <Plus size={13} />
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingProd(p)}>Edit</button>
+                              <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/products/${p.id}`, { method: 'DELETE' }), 'Product deleted.')}>
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: OFFLINE POS */}
+          {tab === 'pos' && (
+            <div className="card">
+              <h3 style={{ marginBottom: 8 }}>Offline Store Sales (POS Inventory Input)</h3>
+              <p className="muted" style={{ marginBottom: 18 }}>
+                Record walk-in store purchases here. Stock is automatically deducted from your live inventory.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const validItems = posItems.filter((i) => i.productId && i.qty > 0);
+                  runAndReload(
+                    () => adminRequest(pin, '/api/admin/offline-sale', {
+                      method: 'POST',
+                      body: JSON.stringify({ ...posCustomer, items: validItems }),
+                    }),
+                    'Offline store sale recorded & inventory updated!'
+                  ).then(() => setPosItems([{ productId: '', qty: 1 }]));
+                }}
+              >
+                <div className="grid-3" style={{ gap: 12, marginBottom: 14 }}>
+                  <div className="form-group">
+                    <label>Customer Name</label>
+                    <input className="input" value={posCustomer.customerName} onChange={(e) => setPosCustomer({ ...posCustomer, customerName: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Phone (optional)</label>
+                    <input className="input" value={posCustomer.phone} onChange={(e) => setPosCustomer({ ...posCustomer, phone: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Payment Method</label>
+                    <select className="select" value={posCustomer.paymentMethod} onChange={(e) => setPosCustomer({ ...posCustomer, paymentMethod: e.target.value })}>
+                      <option>Store Cash</option>
+                      <option>Store UPI</option>
+                      <option>Card</option>
+                    </select>
+                  </div>
+                </div>
+
+                {posItems.map((line, idx) => (
+                  <div key={idx} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+                    <select
+                      className="select"
+                      style={{ flex: 2, minWidth: 220 }}
+                      required
+                      value={line.productId}
+                      onChange={(e) => {
+                        const next = [...posItems];
+                        next[idx].productId = e.target.value;
+                        setPosItems(next);
+                      }}
+                    >
+                      <option value="">-- Select Product --</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id} disabled={p.stock <= 0}>
+                          {p.name} — {formatINR(p.price)} (Stock: {p.stock})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      className="input"
+                      style={{ width: 90 }}
+                      min="1"
+                      value={line.qty}
+                      onChange={(e) => {
+                        const next = [...posItems];
+                        next[idx].qty = Number(e.target.value);
+                        setPosItems(next);
+                      }}
+                    />
+                    {posItems.length > 1 && (
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => setPosItems(posItems.filter((_, i) => i !== idx))}>
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ))}
+
+                <div style={{ background: 'var(--brand-light)', padding: 14, borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '14px 0' }}>
+                  <strong>Total Bill Preview</strong>
+                  <span className="price-tag">{formatINR(posTotal)}</span>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setPosItems([...posItems, { productId: '', qty: 1 }])}>
+                    <Plus size={15} /> Add Another Item
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                    Record Offline Sale ({formatINR(posTotal)})
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* TAB: SERVICES & PRICES */}
+          {tab === 'services' && (
+            <div style={{ display: 'grid', gap: 22 }}>
+              <div className="card">
+                <h3 style={{ marginBottom: 12 }}>Manage Categories (Add, Rename, Delete)</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    runAndReload(
+                      () => adminRequest(pin, '/api/admin/categories', {
+                        method: 'POST',
+                        body: JSON.stringify(newCategory),
+                      }),
+                      `Category "${newCategory.name}" added!`
+                    ).then(() => setNewCategory({ name: '', description: '' }));
+                  }}
+                  style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}
+                >
+                  <input className="input" style={{ flex: 1, minWidth: 180 }} required placeholder="New category name (e.g. Spa & Massage)" value={newCategory.name} onChange={(e) => setNewCategory({ ...newCategory, name: e.target.value })} />
+                  <input className="input" style={{ flex: 1.4, minWidth: 200 }} placeholder="Short description (optional)" value={newCategory.description} onChange={(e) => setNewCategory({ ...newCategory, description: e.target.value })} />
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                    <Plus size={15} /> Add Category
+                  </button>
+                </form>
+
+                <div className="grid-3" style={{ gap: 12 }}>
+                  {categories.map((c) => (
+                    <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
+                      <div className="form-group" style={{ marginBottom: 8 }}>
+                        <label>Category Name</label>
+                        <input
+                          className="input"
+                          defaultValue={c.name}
+                          onBlur={(e) => {
+                            if (e.target.value.trim() && e.target.value.trim() !== c.name) {
+                              runAndReload(
+                                () => adminRequest(pin, `/api/admin/categories/${c.id}`, {
+                                  method: 'PUT',
+                                  body: JSON.stringify({ name: e.target.value.trim() }),
+                                }),
+                                'Category renamed!'
+                              );
+                            }
+                          }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          title="Delete category"
+                          onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }), `Category "${c.name}" deleted.`)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {editingService && (
+                <div className="card" style={{ borderColor: '#123b36', borderWidth: 2 }}>
+                  <h3 style={{ marginBottom: 12 }}>Edit Service: {editingService.name}</h3>
+                  <div className="grid-2" style={{ gap: 12 }}>
+                    <div className="form-group">
+                      <label>Service Name</label>
+                      <input className="input" value={editingService.name} onChange={(e) => setEditingService({ ...editingService, name: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Category</label>
+                      <select className="select" value={editingService.categoryId} onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value })}>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label>Description</label>
+                    <input className="input" value={editingService.description} onChange={(e) => setEditingService({ ...editingService, description: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Size Prices (₹)</label>
+                    <div className="grid-2" style={{ gap: 10 }}>
+                      {Object.entries(editingService.prices).map(([sizeKey, val]) => (
+                        <div key={sizeKey} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <span style={{ minWidth: 140, fontWeight: 600, fontSize: '0.88rem' }}>{sizeKey}</span>
+                          <input type="number" className="input" value={val} onChange={(e) => setEditingService({ ...editingService, prices: { ...editingService.prices, [sizeKey]: Number(e.target.value) } })} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{ background: '#123b36' }}
+                      onClick={() =>
+                        runAndReload(
+                          () => adminRequest(pin, `/api/admin/services/${editingService.id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify(editingService),
+                          }),
+                          'Service & prices updated!'
+                        ).then(() => setEditingService(null))
+                      }
+                    >
+                      Save Service
+                    </button>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingService(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+
+              <div className="card">
+                <h3 style={{ marginBottom: 12 }}>Add New Service</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const prices = {};
+                    for (const pair of newService.pricesText.split(',')) {
+                      const [k, v] = pair.split(':');
+                      if (k && v && !Number.isNaN(Number(v.trim()))) prices[k.trim()] = Number(v.trim());
+                    }
+                    runAndReload(
+                      () => adminRequest(pin, '/api/admin/services', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          categoryId: newService.categoryId,
+                          name: newService.name,
+                          description: newService.description,
+                          prices,
+                        }),
+                      }),
+                      'New service added!'
+                    ).then(() => setNewService({ ...newService, name: '', description: '' }));
+                  }}
+                >
+                  <div className="grid-2" style={{ gap: 12 }}>
+                    <div className="form-group">
+                      <label>Category</label>
+                      <select className="select" value={newService.categoryId} onChange={(e) => setNewService({ ...newService, categoryId: e.target.value })}>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Service Name *</label>
+                      <input className="input" required value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} />
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label>Prices Format (Size: Amount, ...)</label>
+                    <input className="input" value={newService.pricesText} onChange={(e) => setNewService({ ...newService, pricesText: e.target.value })} />
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                    <Plus size={15} /> Add Service
+                  </button>
+                </form>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Service Name</th>
+                      <th>Category</th>
+                      <th>Pricing</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {services.map((s) => (
+                      <tr key={s.id}>
+                        <td>
+                          <strong>{s.name}</strong>
+                          <div className="muted" style={{ fontSize: '0.8rem' }}>{s.description}</div>
+                        </td>
+                        <td>{categories.find((c) => c.id === s.categoryId)?.name || s.categoryId}</td>
+                        <td>
+                          {Object.entries(s.prices).map(([k, v]) => (
+                            <div key={k} style={{ fontSize: '0.84rem' }}>{k}: <strong>{formatINR(v)}</strong></div>
+                          ))}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingService(s)}>Edit</button>
+                            <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/services/${s.id}`, { method: 'DELETE' }), 'Service removed.')}>
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: SLOTS & BLOCKING */}
+          {tab === 'slots' && (
+            <div className="grid-2" style={{ alignItems: 'start' }}>
+              <div className="card">
+                <h3 style={{ marginBottom: 10 }}>Grooming Time Slots</h3>
+                <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
+                  Add or remove daily time slots shown on the Services & Consultation pages.
+                </p>
+                <form
+                  style={{ display: 'flex', gap: 8, marginBottom: 16 }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    runAndReload(
+                      () => adminRequest(pin, '/api/admin/schedule/slots', {
+                        method: 'POST',
+                        body: JSON.stringify({ slot: newSlotLabel }),
+                      }),
+                      `Slot "${newSlotLabel}" added!`
+                    ).then(() => setNewSlotLabel(''));
+                  }}
+                >
+                  <input className="input" placeholder="e.g. 07:00 PM" value={newSlotLabel} onChange={(e) => setNewSlotLabel(e.target.value)} />
+                  <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>Add Slot</button>
+                </form>
+
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {schedule.timeSlots.map((slot) => (
+                    <div key={slot} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 10 }}>
+                      <strong>{slot}</strong>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => runAndReload(() => adminRequest(pin, '/api/admin/schedule/slots', { method: 'DELETE', body: JSON.stringify({ slot }) }), `Slot "${slot}" removed.`)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="card">
+                <h3 style={{ marginBottom: 10 }}>Block Days or Specific Slots</h3>
+                <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
+                  Select a date to block the entire day or toggle individual slots when unavailable.
+                </p>
+                <div className="form-group">
+                  <label>Select Date</label>
+                  <input type="date" className="input" value={manageDate} onChange={(e) => setManageDate(e.target.value)} />
+                </div>
+
+                {(() => {
+                  const isDayBlocked = schedule.blockedDates.includes(manageDate);
+                  const blockedForDay = schedule.blockedSlots[manageDate] || [];
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${isDayBlocked ? 'btn-primary' : 'btn-danger'}`}
+                        style={{ marginBottom: 16 }}
+                        onClick={() =>
+                          runAndReload(
+                            () => adminRequest(pin, '/api/admin/schedule/block-date', {
+                              method: 'POST',
+                              body: JSON.stringify({ date: manageDate, blocked: !isDayBlocked }),
+                            }),
+                            isDayBlocked ? `Unblocked ${manageDate}` : `Blocked entire day ${manageDate}`
+                          )
+                        }
+                      >
+                        {isDayBlocked ? <Unlock size={15} /> : <Lock size={15} />}
+                        {isDayBlocked ? `Unblock Entire Day (${manageDate})` : `Block Entire Day (${manageDate})`}
+                      </button>
+
+                      <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 8 }}>
+                        Toggle Individual Slots on {manageDate}:
+                      </strong>
+                      <div className="slot-grid" style={{ marginBottom: 18 }}>
+                        {schedule.timeSlots.map((slot) => {
+                          const isSlotBlocked = blockedForDay.includes(slot);
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              className={`pill-btn ${isSlotBlocked ? '' : 'active'}`}
+                              style={isSlotBlocked ? { background: '#ffebee', color: 'var(--danger)', borderColor: 'rgba(198,40,40,0.3)' } : {}}
+                              onClick={() =>
+                                runAndReload(
+                                  () => adminRequest(pin, '/api/admin/schedule/block-slot', {
+                                    method: 'POST',
+                                    body: JSON.stringify({ date: manageDate, timeSlot: slot, blocked: !isSlotBlocked }),
+                                  }),
+                                  isSlotBlocked ? `Unblocked ${slot} on ${manageDate}` : `Blocked ${slot} on ${manageDate}`
+                                )
+                              }
+                            >
+                              {slot} {isSlotBlocked ? '(Blocked)' : '(Open)'}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {schedule.blockedDates.length > 0 && (
+                        <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                          <strong>Blocked Dates:</strong> {schedule.blockedDates.join(', ')}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: SITE MEDIA & OFFER BANNER */}
+          {tab === 'media' && (
+            <div style={{ display: 'grid', gap: 22 }}>
+              <div className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+                  <div>
+                    <h3>Homepage Offer / Advertising Banner</h3>
+                    <p className="muted" style={{ fontSize: '0.88rem' }}>
+                      Displays an image-only promotional banner on the Home page. Clicking it redirects customers straight to the linked product.
+                    </p>
+                  </div>
+                  <label className="toggle-pill">
+                    <input type="checkbox" checked={promoBannerForm.enabled} onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, enabled: e.target.checked }))} />
+                    <span>{promoBannerForm.enabled ? 'Banner: ON' : 'Banner: OFF'}</span>
+                  </label>
+                </div>
+
+                <div className="grid-2" style={{ gap: 14 }}>
+                  <div className="form-group">
+                    <label>Banner Image (Paste URL or Upload)</label>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <input className="input" style={{ flex: 1, minWidth: 200 }} placeholder="https://example.com/offer-banner.jpg" value={promoBannerForm.image} onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, image: e.target.value }))} />
+                      <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                        Upload Banner
+                        <input type="file" accept="image/*" hidden onChange={(e) => compressAndSet(e.target.files?.[0], 1200, (url) => setPromoBannerForm((prev) => ({ ...prev, image: url })))} />
+                      </label>
+                    </div>
+                  </div>
+                  <div className="form-group">
+                    <label>Redirect to Product When Clicked</label>
+                    <select className="select" value={promoBannerForm.productId} onChange={(e) => setPromoBannerForm((prev) => ({ ...prev, productId: e.target.value }))}>
+                      <option value="">-- Select Product --</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} ({formatINR(p.price)})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {promoBannerForm.image && (
+                  <img src={promoBannerForm.image} alt="Promo banner preview" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', borderRadius: 14, border: '1px solid var(--border)', margin: '8px 0 16px' }} />
+                )}
+
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
+                  style={{ background: '#123b36' }}
                   onClick={() =>
                     runAndReload(
-                      () =>
-                        adminRequest(pin, '/api/admin/settings/media', {
-                          method: 'PUT',
-                          body: JSON.stringify({
-                            siteImages: siteImagesForm,
-                            promoBanner: promoBannerForm,
-                          }),
-                        }),
+                      () => adminRequest(pin, '/api/admin/settings/media', {
+                        method: 'PUT',
+                        body: JSON.stringify({ siteImages: siteImagesForm, promoBanner: promoBannerForm }),
+                      }),
                       'Banner settings saved!'
                     )
                   }
@@ -1226,97 +1337,91 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   Save Banner & Site Images
                 </button>
               </div>
-            </div>
 
-            {/* Site-Wide Non-Shop Images */}
-            <div className="card">
-              <h3 style={{ marginBottom: 8 }}>Website Images (Excluding Shop Products)</h3>
-              <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 16 }}>
-                Update hero photos, category card images, and the doctor consultation photo without touching code.
-              </p>
+              <div className="card">
+                <h3 style={{ marginBottom: 8 }}>Website Images (Excluding Shop Products)</h3>
+                <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 16 }}>
+                  Update hero photos, category card images, and the doctor consultation photo without touching code.
+                </p>
 
-              <div className="grid-2" style={{ gap: 16 }}>
-                {[
-                  { key: 'studioRoom', label: 'Hero Top-Left: Studio Room Photo', def: '/images/studio-room.jpg' },
-                  { key: 'dogBath', label: 'Hero Top-Right: Dog Bath Photo', def: '/images/dog-bath.jpg' },
-                  { key: 'vetPets', label: 'Hero Main Banner: Care & Pets Photo', def: '/images/vet-pets.jpg' },
-                  { key: 'doctorPhoto', label: 'Consultation Page: Doctor Photo', def: '/images/vet-pets.jpg' },
-                  { key: 'catBathing', label: 'Home Card: Bathing Category Image', def: '/images/dog-bath.jpg' },
-                  { key: 'catNailsSanitary', label: 'Home Card: Nails & Sanitary Image', def: '/images/studio-room.jpg' },
-                  { key: 'catGrooming', label: 'Home Card: Grooming Category Image', def: '/images/vet-pets.jpg' },
-                ].map((slot) => (
-                  <div key={slot.key} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
-                    <label style={{ display: 'block', fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>
-                      {slot.label}
-                    </label>
-                    {siteImagesForm[slot.key] && (
-                      <img
-                        src={siteImagesForm[slot.key]}
-                        alt={slot.label}
-                        style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 10, marginBottom: 10, border: '1px solid var(--border)' }}
-                      />
-                    )}
-                    <input
-                      className="input"
-                      style={{ marginBottom: 8 }}
-                      value={siteImagesForm[slot.key] || ''}
-                      onChange={(e) =>
-                        setSiteImagesForm((prev) => ({ ...prev, [slot.key]: e.target.value }))
-                      }
-                      placeholder={slot.def}
-                    />
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
-                        Upload Photo
-                        <input
-                          type="file"
-                          accept="image/*"
-                          hidden
-                          onChange={(e) =>
-                            compressAndSet(e.target.files?.[0], 900, (url) =>
-                              setSiteImagesForm((prev) => ({ ...prev, [slot.key]: url }))
-                            )
-                          }
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline"
-                        onClick={() =>
-                          setSiteImagesForm((prev) => ({ ...prev, [slot.key]: slot.def }))
-                        }
-                      >
-                        Reset Default
-                      </button>
+                <div className="grid-2" style={{ gap: 16 }}>
+                  {[
+                    { key: 'studioRoom', label: 'Hero Top-Left: Studio Room Photo', def: '/images/studio-room.jpg' },
+                    { key: 'dogBath', label: 'Hero Top-Right: Dog Bath Photo', def: '/images/dog-bath.jpg' },
+                    { key: 'vetPets', label: 'Hero Main Banner: Care & Pets Photo', def: '/images/vet-pets.jpg' },
+                    { key: 'doctorPhoto', label: 'Consultation Page: Doctor Photo', def: '/images/vet-pets.jpg' },
+                    { key: 'catBathing', label: 'Home Card: Bathing Category Image', def: '/images/dog-bath.jpg' },
+                    { key: 'catNailsSanitary', label: 'Home Card: Nails & Sanitary Image', def: '/images/studio-room.jpg' },
+                    { key: 'catGrooming', label: 'Home Card: Grooming Category Image', def: '/images/vet-pets.jpg' },
+                  ].map((slot) => (
+                    <div key={slot.key} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+                      <label style={{ display: 'block', fontWeight: 700, fontSize: '0.88rem', marginBottom: 8 }}>{slot.label}</label>
+                      {siteImagesForm[slot.key] && (
+                        <img src={siteImagesForm[slot.key]} alt={slot.label} style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 10, marginBottom: 10, border: '1px solid var(--border)' }} />
+                      )}
+                      <input className="input" style={{ marginBottom: 8 }} value={siteImagesForm[slot.key] || ''} onChange={(e) => setSiteImagesForm((prev) => ({ ...prev, [slot.key]: e.target.value }))} placeholder={slot.def} />
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                          Upload Photo
+                          <input type="file" accept="image/*" hidden onChange={(e) => compressAndSet(e.target.files?.[0], 900, (url) => setSiteImagesForm((prev) => ({ ...prev, [slot.key]: url })))} />
+                        </label>
+                        <button type="button" className="btn btn-sm btn-outline" onClick={() => setSiteImagesForm((prev) => ({ ...prev, [slot.key]: slot.def }))}>
+                          Reset Default
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
 
-              <div style={{ marginTop: 18 }}>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() =>
-                    runAndReload(
-                      () =>
-                        adminRequest(pin, '/api/admin/settings/media', {
+                <div style={{ marginTop: 18 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ background: '#123b36' }}
+                    onClick={() =>
+                      runAndReload(
+                        () => adminRequest(pin, '/api/admin/settings/media', {
                           method: 'PUT',
-                          body: JSON.stringify({
-                            siteImages: siteImagesForm,
-                            promoBanner: promoBannerForm,
-                          }),
+                          body: JSON.stringify({ siteImages: siteImagesForm, promoBanner: promoBannerForm }),
                         }),
-                      'All website images & banner saved!'
-                    )
-                  }
-                >
-                  Save All Website Images & Banner
-                </button>
+                        'All website images & banner saved!'
+                      )
+                    }
+                  >
+                    Save All Website Images & Banner
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {/* TAB: CUSTOMER MESSAGES */}
+          {tab === 'messages' && (
+            <div className="card">
+              <h3 style={{ marginBottom: 14 }}>Contact Form Inquiries ({messages.length})</h3>
+              {messages.length === 0 ? (
+                <p className="muted">No customer messages yet. Messages sent from the Contact page will appear here.</p>
+              ) : (
+                <div style={{ display: 'grid', gap: 12 }}>
+                  {messages.map((m) => (
+                    <div key={m.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+                        <strong>{m.name}</strong>
+                        <span className="muted" style={{ fontSize: '0.8rem' }}>{new Date(m.createdAt).toLocaleString()}</span>
+                      </div>
+                      <div className="muted" style={{ fontSize: '0.85rem', marginBottom: 6 }}>
+                        {m.phone && <a href={`tel:${m.phone.replace(/\s+/g, '')}`} style={{ color: 'var(--brand)', fontWeight: 600 }}>{m.phone}</a>}
+                        {m.phone && m.email ? ' • ' : ''}
+                        {m.email && <span>{m.email}</span>}
+                      </div>
+                      <p style={{ fontSize: '0.94rem' }}>{m.message}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

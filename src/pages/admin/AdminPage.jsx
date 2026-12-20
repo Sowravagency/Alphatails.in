@@ -1259,24 +1259,56 @@ export default function AdminPage({ onStorefrontRefresh }) {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    const activeCatId = categories.some((c) => c.id === newService.categoryId)
+                      ? newService.categoryId
+                      : (categories[0]?.id || '');
+                    const rawPrices = String(newService.pricesText || '').trim();
                     const prices = {};
-                    for (const pair of newService.pricesText.split(',')) {
-                      const [k, v] = pair.split(':');
-                      if (k && v && !Number.isNaN(Number(v.trim()))) prices[k.trim()] = Number(v.trim());
+                    const parseNum = (str) => Number(String(str).replace(/[₹,/\-\s]/g, ''));
+                    if (rawPrices && !rawPrices.includes(':') && !rawPrices.includes(',')) {
+                      const amount = parseNum(rawPrices);
+                      if (Number.isFinite(amount) && amount >= 0) prices.Standard = amount;
+                    } else {
+                      for (const pair of rawPrices.split(',')) {
+                        const trimmed = pair.trim();
+                        if (!trimmed) continue;
+                        if (trimmed.includes(':')) {
+                          const [k, v] = trimmed.split(':');
+                          const amount = parseNum(v);
+                          if (k?.trim() && Number.isFinite(amount) && amount >= 0) {
+                            prices[k.trim()] = amount;
+                          }
+                        } else {
+                          const amount = parseNum(trimmed);
+                          if (Number.isFinite(amount) && amount >= 0) {
+                            prices.Standard = amount;
+                          }
+                        }
+                      }
                     }
+                    if (!activeCatId) {
+                      setError('Please select or add a category first.');
+                      return;
+                    }
+                    if (Object.keys(prices).length === 0) {
+                      setError('Please enter a valid price — e.g. "799" or "Small: 500, Medium: 700, Large: 900".');
+                      return;
+                    }
+                    const pricingType = Object.keys(prices).length === 1 && prices.Standard !== undefined ? 'flat' : 'sized';
                     runAndReload(
                       () => adminRequest(pin, '/api/admin/services', {
                         method: 'POST',
                         body: JSON.stringify({
-                          categoryId: newService.categoryId,
+                          categoryId: activeCatId,
                           subCategoryId: newService.subCategoryId || '',
                           name: newService.name,
                           description: newService.description,
+                          pricingType,
                           prices,
                         }),
                       }),
                       'New service added!'
-                    ).then(() => setNewService({ ...newService, name: '', description: '', subCategoryId: '' }));
+                    ).then(() => setNewService({ ...newService, categoryId: activeCatId, name: '', description: '', subCategoryId: '' }));
                   }}
                 >
                   <div className="grid-3" style={{ gap: 12 }}>
@@ -1284,7 +1316,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
                       <label>Category</label>
                       <select
                         className="select"
-                        value={newService.categoryId}
+                        value={categories.some((c) => c.id === newService.categoryId) ? newService.categoryId : (categories[0]?.id || '')}
                         onChange={(e) => setNewService({ ...newService, categoryId: e.target.value, subCategoryId: '' })}
                       >
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1298,19 +1330,28 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         onChange={(e) => setNewService({ ...newService, subCategoryId: e.target.value })}
                       >
                         <option value="">None</option>
-                        {(categories.find((c) => c.id === newService.categoryId)?.subCategories || []).map((sub) => (
+                        {(categories.find((c) => c.id === (categories.some((x) => x.id === newService.categoryId) ? newService.categoryId : categories[0]?.id))?.subCategories || []).map((sub) => (
                           <option key={sub.id} value={sub.id}>{sub.name}</option>
                         ))}
                       </select>
                     </div>
                     <div className="form-group">
                       <label>Service Name *</label>
-                      <input className="input" required value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} />
+                      <input className="input" required value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} placeholder="e.g. 7 in 1 Vaccine" />
                     </div>
                   </div>
                   <div className="form-group">
-                    <label>Prices Format (Size: Amount, ...)</label>
-                    <input className="input" value={newService.pricesText} onChange={(e) => setNewService({ ...newService, pricesText: e.target.value })} />
+                    <label>Price (₹) *</label>
+                    <input
+                      className="input"
+                      required
+                      value={newService.pricesText}
+                      onChange={(e) => setNewService({ ...newService, pricesText: e.target.value })}
+                      placeholder="e.g. 799  OR  Small: 500, Medium: 700, Large: 900"
+                    />
+                    <span className="muted" style={{ fontSize: '0.78rem' }}>
+                      Enter a single price like <strong>799</strong>, or sized prices like <strong>Small: 500, Medium: 700, Large: 900</strong>.
+                    </span>
                   </div>
                   <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
                     <Plus size={15} /> Add Service

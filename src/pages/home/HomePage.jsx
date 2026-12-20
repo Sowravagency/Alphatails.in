@@ -7,6 +7,7 @@ import {
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';
 import { formatINR } from '../../api.js';
+import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
 
 const QUICK_TILES = [
   { label: 'Bathing & Drying', badge: '₹499+', badgeTone: 'deal', icon: Droplets, to: '/appointment?category=bathing' },
@@ -85,7 +86,15 @@ export default function HomePage({ data, onAddToCart }) {
               <h3 style={{ fontSize: '1.25rem' }}>Special Offers</h3>
             </div>
             <div className="grid-3" style={{ gap: 16 }}>
-              {activeOffers.map((offer) => (
+              {activeOffers.map((offer) => {
+                const attachedProducts = (data?.products || []).filter((p) =>
+                  Array.isArray(offer.productIds) && offer.productIds.includes(p.id)
+                );
+                const label = getOfferLabel(offer);
+                const claimTo = attachedProducts.length === 1
+                  ? `/shop?product=${encodeURIComponent(attachedProducts[0].id)}`
+                  : (offer.targetLink || '/shop');
+                return (
                 <div
                   key={offer.id}
                   className="card"
@@ -97,13 +106,50 @@ export default function HomePage({ data, onAddToCart }) {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span className="badge badge-teal">{offer.badge || 'Special Offer'}</span>
-                    {offer.discountText && (
-                      <strong style={{ color: '#00796B', fontSize: '0.95rem' }}>{offer.discountText}</strong>
+                    {label && (
+                      <strong style={{ color: '#00796B', fontSize: '0.95rem' }}>{label}</strong>
                     )}
                   </div>
                   <h4 style={{ fontSize: '1.05rem', color: '#023047' }}>{offer.title}</h4>
                   {offer.description && (
-                    <p className="muted" style={{ fontSize: '0.88rem', flex: 1 }}>{offer.description}</p>
+                    <p className="muted" style={{ fontSize: '0.88rem' }}>{offer.description}</p>
+                  )}
+                  {attachedProducts.length > 0 && (
+                    <div style={{ display: 'grid', gap: 6, marginTop: 4 }}>
+                      {attachedProducts.slice(0, 3).map((prod) => {
+                        const match = getActiveOfferForProduct(prod, [offer]);
+                        const pImg = prod.image_url || prod.image;
+                        return (
+                          <Link
+                            key={prod.id}
+                            to={`/shop?product=${encodeURIComponent(prod.id)}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              padding: '6px 8px',
+                              borderRadius: 10,
+                              background: 'rgba(255,255,255,0.85)',
+                              border: '1px solid rgba(2,48,71,0.08)',
+                              fontSize: '0.82rem',
+                            }}
+                          >
+                            {pImg && (
+                              <img src={pImg} alt={prod.name} style={{ width: 32, height: 32, objectFit: 'cover', borderRadius: 6 }} />
+                            )}
+                            <span style={{ flex: 1, fontWeight: 600, color: '#023047' }}>{prod.name}</span>
+                            <span style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <strong style={{ color: '#00796B' }}>{formatINR(match ? match.finalPrice : prod.price)}</strong>
+                              {match && match.finalPrice < prod.price && (
+                                <span className="muted" style={{ textDecoration: 'line-through', marginLeft: 5, fontSize: '0.75rem' }}>
+                                  {formatINR(prod.price)}
+                                </span>
+                              )}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
                     {offer.couponCode ? (
@@ -111,12 +157,13 @@ export default function HomePage({ data, onAddToCart }) {
                         CODE: {offer.couponCode}
                       </span>
                     ) : <span />}
-                    <Link to={offer.targetLink || '/shop'} className="btn btn-primary btn-sm">
+                    <Link to={claimTo} className="btn btn-primary btn-sm">
                       Claim <ArrowRight size={14} />
                     </Link>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </section>

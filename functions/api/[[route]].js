@@ -1,4 +1,5 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
+import { getActiveOfferForProduct } from '../../shared/offerPricing.js';
 import {
   ADMIN_EMAIL,
   hashPassword,
@@ -162,14 +163,18 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, i
     if (product.stock < qty) {
       return { error: `Insufficient stock for ${product.name} (available: ${product.stock}).`, statusCode: 409 };
     }
+    const bestOffer = getActiveOfferForProduct(product, db.offers);
+    const unitPrice = bestOffer ? bestOffer.finalPrice : product.price;
     resolvedItems.push({
       productId: product.id,
       sku: product.sku,
       name: product.name,
       qty,
-      price: product.price,
+      originalPrice: product.price,
+      price: unitPrice,
+      offerTitle: bestOffer ? bestOffer.offer.title : '',
     });
-    subtotal += product.price * qty;
+    subtotal += unitPrice * qty;
   }
 
   let appliedCouponCode = '';
@@ -554,12 +559,20 @@ export async function onRequest(context) {
       if (method === 'POST' && route === '/admin/offers') {
         const title = String(body.title || '').trim();
         if (!title) return jsonResponse({ error: 'Offer title is required.' }, 400);
+        const productIds = Array.isArray(body.productIds)
+          ? [...new Set(body.productIds.map((id) => String(id).trim()).filter(Boolean))]
+          : [];
+        const discountType = body.discountType === 'flat' ? 'flat' : 'percent';
+        const discountValue = Math.max(0, Number(body.discountValue) || 0);
         const offer = {
           id: generateId('ofr'),
           title,
           description: String(body.description || '').trim(),
           badge: String(body.badge || 'Special Offer').trim(),
           discountText: String(body.discountText || '').trim(),
+          discountType,
+          discountValue,
+          productIds,
           couponCode: String(body.couponCode || '').trim().toUpperCase(),
           targetLink: String(body.targetLink || '/shop').trim(),
           validUntil: String(body.validUntil || '').trim(),
@@ -579,6 +592,11 @@ export async function onRequest(context) {
           if (!offer) return jsonResponse({ error: 'Offer not found.' }, 404);
           for (const f of ['title', 'description', 'badge', 'discountText', 'targetLink', 'validUntil']) {
             if (body[f] !== undefined) offer[f] = String(body[f] || '').trim();
+          }
+          if (body.discountType !== undefined) offer.discountType = body.discountType === 'flat' ? 'flat' : 'percent';
+          if (body.discountValue !== undefined) offer.discountValue = Math.max(0, Number(body.discountValue) || 0);
+          if (Array.isArray(body.productIds)) {
+            offer.productIds = [...new Set(body.productIds.map((id) => String(id).trim()).filter(Boolean))];
           }
           if (body.couponCode !== undefined) offer.couponCode = String(body.couponCode || '').trim().toUpperCase();
           if (body.active !== undefined) offer.active = Boolean(body.active);

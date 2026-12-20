@@ -112,7 +112,7 @@ export default function App() {
             >
               <Routes>
                 <Route path="/" element={<HomePage data={data} onAddToCart={handleAddToCart} />} />
-                <Route path="/shop" element={<ShopPage products={data?.products} onAddToCart={handleAddToCart} />} />
+                <Route path="/shop" element={<ShopPage products={data?.products} offers={data?.offers} onAddToCart={handleAddToCart} />} />
                 <Route
                   path="/appointment"
                   element={

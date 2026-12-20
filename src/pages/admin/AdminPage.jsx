@@ -178,6 +178,9 @@ export default function AdminPage({ onStorefrontRefresh }) {
     description: '',
     badge: 'Special Offer',
     discountText: '',
+    discountType: 'percent',
+    discountValue: '',
+    productIds: [],
     couponCode: '',
     targetLink: '/shop',
     validUntil: '',
@@ -185,6 +188,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
   };
   const [offerForm, setOfferForm] = useState(emptyOfferForm);
   const [editingOffer, setEditingOffer] = useState(null);
+  const [offerProductSearch, setOfferProductSearch] = useState('');
 
   // Site Media & Offer Banner
   const [siteImagesForm, setSiteImagesForm] = useState({
@@ -1495,6 +1499,15 @@ export default function AdminPage({ onStorefrontRefresh }) {
                     </div>
                   </div>
                   <div className="form-group">
+                    <label>Description (optional)</label>
+                    <input
+                      className="input"
+                      value={newService.description}
+                      onChange={(e) => setNewService({ ...newService, description: e.target.value })}
+                      placeholder="Short details about this service..."
+                    />
+                  </div>
+                  <div className="form-group">
                     <label>Price (₹) *</label>
                     <input
                       className="input"
@@ -1899,41 +1912,141 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         ? setEditingOffer((prev) => ({ ...prev, [k]: v }))
                         : setOfferForm((prev) => ({ ...prev, [k]: v }));
                     return (
-                      <div className="grid-3" style={{ gap: 12 }}>
-                        <div className="form-group">
-                          <label>Offer Title *</label>
-                          <input className="input" required placeholder="e.g. Weekend Grooming Fest" value={form.title} onChange={(e) => setField('title', e.target.value)} />
+                      <div style={{ display: 'grid', gap: 14 }}>
+                        <div className="grid-3" style={{ gap: 12 }}>
+                          <div className="form-group">
+                            <label>Offer Title *</label>
+                            <input className="input" required placeholder="e.g. Weekend Grooming Fest" value={form.title} onChange={(e) => setField('title', e.target.value)} />
+                          </div>
+                          <div className="form-group">
+                            <label>Special Discount Type</label>
+                            <select className="select" value={form.discountType || 'percent'} onChange={(e) => setField('discountType', e.target.value)}>
+                              <option value="percent">Percentage (%)</option>
+                              <option value="flat">Flat Amount (₹)</option>
+                            </select>
+                          </div>
+                          <div className="form-group">
+                            <label>{form.discountType === 'flat' ? 'Product Discount (₹)' : 'Product Discount (%)'}</label>
+                            <input
+                              type="number"
+                              className="input"
+                              min="0"
+                              max={form.discountType === 'flat' ? undefined : 100}
+                              placeholder={form.discountType === 'flat' ? 'e.g. 150' : 'e.g. 20'}
+                              value={form.discountValue ?? ''}
+                              onChange={(e) => setField('discountValue', e.target.value)}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>Display Label (optional)</label>
+                            <input className="input" placeholder="e.g. 20% OFF / Flat ₹150 OFF" value={form.discountText} onChange={(e) => setField('discountText', e.target.value)} />
+                          </div>
+                          <div className="form-group">
+                            <label>Badge</label>
+                            <input className="input" placeholder="e.g. Limited Time, Hot Deal" value={form.badge} onChange={(e) => setField('badge', e.target.value)} />
+                          </div>
+                          <div className="form-group">
+                            <label>Valid Until (optional)</label>
+                            <input type="date" className="input" value={form.validUntil} onChange={(e) => setField('validUntil', e.target.value)} />
+                          </div>
+                          <div className="form-group">
+                            <label>Link Coupon Code (optional)</label>
+                            <input className="input" list="coupon-code-list" placeholder="e.g. WELCOME10" value={form.couponCode} onChange={(e) => setField('couponCode', e.target.value.toUpperCase())} />
+                            <datalist id="coupon-code-list">
+                              {coupons.map((c) => <option key={c.id} value={c.code} />)}
+                            </datalist>
+                          </div>
+                          <div className="form-group">
+                            <label>Button Redirect Page</label>
+                            <select className="select" value={form.targetLink} onChange={(e) => setField('targetLink', e.target.value)}>
+                              <option value="/shop">Shop Page</option>
+                              <option value="/appointment">Services / Appointments</option>
+                              <option value="/consultation">Doctor Consultation</option>
+                            </select>
+                          </div>
+                          <div className="form-group">
+                            <label>Short Description</label>
+                            <input className="input" placeholder="Save on selected items this weekend." value={form.description} onChange={(e) => setField('description', e.target.value)} />
+                          </div>
                         </div>
-                        <div className="form-group">
-                          <label>Discount Label</label>
-                          <input className="input" placeholder="e.g. 20% OFF / ₹300 OFF" value={form.discountText} onChange={(e) => setField('discountText', e.target.value)} />
-                        </div>
-                        <div className="form-group">
-                          <label>Badge</label>
-                          <input className="input" placeholder="e.g. Limited Time, Hot Deal" value={form.badge} onChange={(e) => setField('badge', e.target.value)} />
-                        </div>
-                        <div className="form-group">
-                          <label>Link Coupon Code (optional)</label>
-                          <input className="input" list="coupon-code-list" placeholder="e.g. WELCOME10" value={form.couponCode} onChange={(e) => setField('couponCode', e.target.value.toUpperCase())} />
-                          <datalist id="coupon-code-list">
-                            {coupons.map((c) => <option key={c.id} value={c.code} />)}
-                          </datalist>
-                        </div>
-                        <div className="form-group">
-                          <label>Button Redirect Page</label>
-                          <select className="select" value={form.targetLink} onChange={(e) => setField('targetLink', e.target.value)}>
-                            <option value="/shop">Shop Page</option>
-                            <option value="/appointment">Services / Appointments</option>
-                            <option value="/consultation">Doctor Consultation</option>
-                          </select>
-                        </div>
-                        <div className="form-group">
-                          <label>Valid Until (optional)</label>
-                          <input type="date" className="input" value={form.validUntil} onChange={(e) => setField('validUntil', e.target.value)} />
-                        </div>
-                        <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                          <label>Short Description</label>
-                          <input className="input" placeholder="e.g. Save on all dog kibble & grooming essentials this weekend." value={form.description} onChange={(e) => setField('description', e.target.value)} />
+
+                        {/* Searchable Product Picker */}
+                        <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14, background: '#f8fcfc' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                            <strong style={{ fontSize: '0.9rem', color: '#123b36' }}>
+                              Attach Products &amp; Apply Special Discount ({(form.productIds || []).length} selected)
+                            </strong>
+                            <input
+                              className="input"
+                              style={{ maxWidth: 260, padding: '6px 10px', fontSize: '0.84rem' }}
+                              placeholder="Search products by name, SKU..."
+                              value={offerProductSearch}
+                              onChange={(e) => setOfferProductSearch(e.target.value)}
+                            />
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8, maxHeight: 220, overflowY: 'auto' }}>
+                            {products
+                              .filter((p) => {
+                                const q = offerProductSearch.trim().toLowerCase();
+                                if (!q) return true;
+                                return (
+                                  p.name.toLowerCase().includes(q) ||
+                                  (p.sku || '').toLowerCase().includes(q) ||
+                                  (p.brand || '').toLowerCase().includes(q)
+                                );
+                              })
+                              .map((p) => {
+                                const selectedIds = Array.isArray(form.productIds) ? form.productIds : [];
+                                const checked = selectedIds.includes(p.id);
+                                const val = Number(form.discountValue) || 0;
+                                const disc = form.discountType === 'flat'
+                                  ? Math.min(p.price, val)
+                                  : Math.min(p.price, Math.round((p.price * val) / 100));
+                                const newPrice = Math.max(0, p.price - disc);
+                                return (
+                                  <label
+                                    key={p.id}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      padding: '8px 10px',
+                                      borderRadius: 10,
+                                      border: `1.5px solid ${checked ? '#00796B' : 'var(--border)'}`,
+                                      background: checked ? '#e6faf8' : '#ffffff',
+                                      cursor: 'pointer',
+                                      fontSize: '0.82rem',
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => {
+                                        const next = checked
+                                          ? selectedIds.filter((id) => id !== p.id)
+                                          : [...selectedIds, p.id];
+                                        setField('productIds', next);
+                                      }}
+                                    />
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                      <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                        {p.name}
+                                      </div>
+                                      <div className="muted" style={{ fontSize: '0.75rem' }}>
+                                        {val > 0 && checked ? (
+                                          <>
+                                            <strong style={{ color: '#00796B' }}>{formatINR(newPrice)}</strong>{' '}
+                                            <span style={{ textDecoration: 'line-through' }}>{formatINR(p.price)}</span>
+                                          </>
+                                        ) : (
+                                          <>{p.sku} • {formatINR(p.price)}</>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                          </div>
                         </div>
                       </div>
                     );
@@ -1987,15 +2100,43 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         </button>
                       </div>
                       <h4>{o.title}</h4>
-                      {o.discountText && <strong style={{ color: '#00796B' }}>{o.discountText}</strong>}
+                      {(o.discountText || Number(o.discountValue) > 0) && (
+                        <strong style={{ color: '#00796B' }}>
+                          {o.discountText || (o.discountType === 'flat' ? `₹${o.discountValue} OFF` : `${o.discountValue}% OFF`)}
+                        </strong>
+                      )}
                       {o.description && <p className="muted" style={{ fontSize: '0.86rem' }}>{o.description}</p>}
+                      {Array.isArray(o.productIds) && o.productIds.length > 0 && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                          {o.productIds.map((pid) => {
+                            const prod = products.find((p) => p.id === pid);
+                            return prod ? (
+                              <span key={pid} className="badge badge-confirmed">{prod.name}</span>
+                            ) : null;
+                          })}
+                        </div>
+                      )}
                       <div className="muted" style={{ fontSize: '0.78rem' }}>
                         {o.couponCode ? `Code: ${o.couponCode} • ` : ''}
                         Target: {o.targetLink || '/shop'}
                         {o.validUntil ? ` • Until: ${o.validUntil}` : ''}
                       </div>
                       <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 6 }}>
-                        <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingOffer(o)}>Edit</button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline"
+                          onClick={() =>
+                            setEditingOffer({
+                              ...emptyOfferForm,
+                              ...o,
+                              productIds: Array.isArray(o.productIds) ? o.productIds : [],
+                              discountType: o.discountType || 'percent',
+                              discountValue: o.discountValue ?? '',
+                            })
+                          }
+                        >
+                          Edit
+                        </button>
                         <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/offers/${o.id}`, { method: 'DELETE' }), 'Offer deleted.')}>
                           <Trash2 size={14} />
                         </button>

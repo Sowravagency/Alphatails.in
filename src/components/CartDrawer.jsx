@@ -2,6 +2,7 @@ import "../styles/cart.css";
 import { useState, useEffect } from 'react';
 import { X, Plus, Minus, Trash2, CheckCircle2, PawPrint } from 'lucide-react';
 import { createOrder, validateCoupon, formatINR } from '../api.js';
+import AddressAutocomplete from './AddressAutocomplete.jsx';
 
 export default function CartDrawer({
   open,
@@ -281,14 +282,11 @@ export default function CartDrawer({
                 />
               </div>
               <div className="form-group">
-                <label>Delivery Address *</label>
-                <textarea
-                  className="textarea"
-                  rows={2}
-                  required
+                <label>Delivery Address (Search & Select Location) *</label>
+                <AddressAutocomplete
                   value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  placeholder="House no, street, landmark, city"
+                  onChange={(val) => setForm({ ...form, address: val })}
+                  required
                 />
               </div>
               <div className="form-group">

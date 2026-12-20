@@ -3,8 +3,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, ShoppingBag, PawPrint } from 'lucide-react';
 import { formatINR } from '../../api.js';
+import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
 
-export default function ShopPage({ products, onAddToCart }) {
+export default function ShopPage({ products, offers = [], onAddToCart }) {
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -82,7 +83,16 @@ export default function ShopPage({ products, onAddToCart }) {
             <div className="grid-3">
               {filtered.map((product) => {
                 const img = product.image_url || product.image;
-                const showMrp = Number(product.mrp) > Number(product.price);
+                const offerMatch = getActiveOfferForProduct(product, offers);
+                const displayPrice = offerMatch ? offerMatch.finalPrice : product.price;
+                const strikePrice = offerMatch
+                  ? product.price
+                  : Number(product.mrp) > Number(product.price)
+                    ? product.mrp
+                    : 0;
+                const cartProduct = offerMatch
+                  ? { ...product, price: offerMatch.finalPrice, originalPrice: product.price }
+                  : product;
                 return (
                 <div key={product.id} className="card">
                   <div className="product-image-wrap">
@@ -95,7 +105,11 @@ export default function ShopPage({ products, onAddToCart }) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <span className="badge badge-teal">{product.category}</span>
-                      {product.badge && <span className="badge badge-confirmed">{product.badge}</span>}
+                      {offerMatch ? (
+                        <span className="badge badge-pending">{getOfferLabel(offerMatch.offer) || 'Special Offer'}</span>
+                      ) : product.badge ? (
+                        <span className="badge badge-confirmed">{product.badge}</span>
+                      ) : null}
                     </div>
                     <span className="muted" style={{ fontSize: '0.8rem' }}>
                       {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
@@ -112,10 +126,10 @@ export default function ShopPage({ products, onAddToCart }) {
                   </p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
                     <div>
-                      <span className="price-tag">{formatINR(product.price)}</span>
-                      {showMrp && (
+                      <span className="price-tag">{formatINR(displayPrice)}</span>
+                      {strikePrice > displayPrice && (
                         <span className="muted" style={{ fontSize: '0.82rem', textDecoration: 'line-through', marginLeft: 8 }}>
-                          {formatINR(product.mrp)}
+                          {formatINR(strikePrice)}
                         </span>
                       )}
                     </div>
@@ -123,7 +137,7 @@ export default function ShopPage({ products, onAddToCart }) {
                       type="button"
                       className="btn btn-primary btn-sm"
                       disabled={product.stock <= 0}
-                      onClick={() => onAddToCart(product)}
+                      onClick={() => onAddToCart(cartProduct)}
                     >
                       <ShoppingBag size={15} />
                       {product.stock > 0 ? 'Add to Cart' : 'Sold Out'}

@@ -22,6 +22,7 @@ app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
 import { DEFAULT_DATA } from '../shared/defaultData.js';
+import { getActiveOfferForProduct } from '../shared/offerPricing.js';
 
 function ensureShape(db) {
   if (!Array.isArray(db.users)) db.users = [];
@@ -297,14 +298,18 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, i
     if (product.stock < qty) {
       return { error: `Insufficient stock for ${product.name} (available: ${product.stock}).`, statusCode: 409 };
     }
+    const bestOffer = getActiveOfferForProduct(product, db.offers);
+    const unitPrice = bestOffer ? bestOffer.finalPrice : product.price;
     resolvedItems.push({
       productId: product.id,
       sku: product.sku,
       name: product.name,
       qty,
-      price: product.price,
+      originalPrice: product.price,
+      price: unitPrice,
+      offerTitle: bestOffer ? bestOffer.offer.title : '',
     });
-    subtotal += product.price * qty;
+    subtotal += unitPrice * qty;
   }
 
   let appliedCouponCode = '';
@@ -479,12 +484,20 @@ app.delete('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
 app.post('/api/admin/offers', requireAdmin, async (req, res) => {
   const title = String(req.body?.title || '').trim();
   if (!title) return res.status(400).json({ error: 'Offer title is required.' });
+  const productIds = Array.isArray(req.body?.productIds)
+    ? [...new Set(req.body.productIds.map((id) => String(id).trim()).filter(Boolean))]
+    : [];
+  const discountType = req.body?.discountType === 'flat' ? 'flat' : 'percent';
+  const discountValue = Math.max(0, Number(req.body?.discountValue) || 0);
   const offer = {
     id: generateId('ofr'),
     title,
     description: String(req.body?.description || '').trim(),
     badge: String(req.body?.badge || 'Special Offer').trim(),
     discountText: String(req.body?.discountText || '').trim(),
+    discountType,
+    discountValue,
+    productIds,
     couponCode: String(req.body?.couponCode || '').trim().toUpperCase(),
     targetLink: String(req.body?.targetLink || '/shop').trim(),
     validUntil: String(req.body?.validUntil || '').trim(),
@@ -501,6 +514,11 @@ app.put('/api/admin/offers/:id', requireAdmin, async (req, res) => {
   if (!offer) return res.status(404).json({ error: 'Offer not found.' });
   for (const f of ['title', 'description', 'badge', 'discountText', 'targetLink', 'validUntil']) {
     if (req.body[f] !== undefined) offer[f] = String(req.body[f] || '').trim();
+  }
+  if (req.body.discountType !== undefined) offer.discountType = req.body.discountType === 'flat' ? 'flat' : 'percent';
+  if (req.body.discountValue !== undefined) offer.discountValue = Math.max(0, Number(req.body.discountValue) || 0);
+  if (Array.isArray(req.body.productIds)) {
+    offer.productIds = [...new Set(req.body.productIds.map((id) => String(id).trim()).filter(Boolean))];
   }
   if (req.body.couponCode !== undefined) offer.couponCode = String(req.body.couponCode || '').trim().toUpperCase();
   if (req.body.active !== undefined) offer.active = Boolean(req.body.active);

@@ -80,27 +80,45 @@ export default function ShopPage({ products, onAddToCart }) {
             <p className="muted">No products match your search.</p>
           ) : (
             <div className="grid-3">
-              {filtered.map((product) => (
+              {filtered.map((product) => {
+                const img = product.image_url || product.image;
+                const showMrp = Number(product.mrp) > Number(product.price);
+                return (
                 <div key={product.id} className="card">
                   <div className="product-image-wrap">
-                    {product.image ? (
-                      <img src={product.image} alt={product.name} className="product-image" />
+                    {img ? (
+                      <img src={img} alt={product.name} className="product-image" />
                     ) : (
                       <PawPrint size={34} color="#00796B" opacity={0.45} />
                     )}
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                    <span className="badge badge-teal">{product.category}</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <span className="badge badge-teal">{product.category}</span>
+                      {product.badge && <span className="badge badge-confirmed">{product.badge}</span>}
+                    </div>
                     <span className="muted" style={{ fontSize: '0.8rem' }}>
                       {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
                     </span>
                   </div>
                   <h3>{product.name}</h3>
+                  {(product.brand || product.pet_type || product.weight) && (
+                    <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 6 }}>
+                      {[product.brand, product.pet_type, product.weight].filter(Boolean).join(' • ')}
+                    </div>
+                  )}
                   <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 16, flex: 1 }}>
                     {product.description}
                   </p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                    <span className="price-tag">{formatINR(product.price)}</span>
+                    <div>
+                      <span className="price-tag">{formatINR(product.price)}</span>
+                      {showMrp && (
+                        <span className="muted" style={{ fontSize: '0.82rem', textDecoration: 'line-through', marginLeft: 8 }}>
+                          {formatINR(product.mrp)}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
@@ -112,7 +130,8 @@ export default function ShopPage({ products, onAddToCart }) {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

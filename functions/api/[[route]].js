@@ -426,20 +426,31 @@ export async function onRequest(context) {
       }
 
       if (method === 'POST' && route === '/admin/products') {
-        const { name, sku, category, price, stock, image, description, badge } = body;
+        const {
+          name, sku, category, pet_type, weight, mfd_date, exp_date,
+          price, mrp, stock, badge, brand, description, image_url, image,
+        } = body;
         if (!name?.trim() || Number(price) < 0 || Number(stock) < 0) {
           return jsonResponse({ error: 'Valid product name, price, and stock are required.' }, 400);
         }
+        const resolvedImg = String(image_url ?? image ?? '').trim();
         const product = {
           id: generateId('prod'),
           sku: (sku || `AT-${Date.now().toString().slice(-4)}`).trim(),
           name: name.trim(),
           category: (category || 'General').trim(),
+          pet_type: String(pet_type || '').trim(),
+          weight: String(weight || '').trim(),
+          mfd_date: String(mfd_date || '').trim(),
+          exp_date: String(exp_date || '').trim(),
           price: Number(price),
+          mrp: mrp !== undefined && mrp !== '' ? Math.max(0, Number(mrp)) : 0,
           stock: Number(stock),
-          image: (image || '').trim(),
-          description: (description || '').trim(),
           badge: (badge || '').trim(),
+          brand: String(brand || '').trim(),
+          description: (description || '').trim(),
+          image_url: resolvedImg,
+          image: resolvedImg,
           active: true,
         };
         db.products.unshift(product);
@@ -453,10 +464,16 @@ export async function onRequest(context) {
         if (method === 'PUT') {
           const product = db.products.find((p) => p.id === prodId);
           if (!product) return jsonResponse({ error: 'Product not found.' }, 404);
-          for (const f of ['name', 'sku', 'category', 'image', 'description', 'badge']) {
+          for (const f of ['name', 'sku', 'category', 'pet_type', 'weight', 'mfd_date', 'exp_date', 'badge', 'brand', 'description']) {
             if (body[f] !== undefined) product[f] = String(body[f]).trim();
           }
+          if (body.image_url !== undefined || body.image !== undefined) {
+            const resolvedImg = String(body.image_url ?? body.image ?? '').trim();
+            product.image_url = resolvedImg;
+            product.image = resolvedImg;
+          }
           if (body.price !== undefined) product.price = Math.max(0, Number(body.price));
+          if (body.mrp !== undefined) product.mrp = body.mrp === '' ? 0 : Math.max(0, Number(body.mrp));
           if (body.stock !== undefined) product.stock = Math.max(0, Number(body.stock));
           if (body.active !== undefined) product.active = Boolean(body.active);
           await writeKV(env, db);
@@ -548,10 +565,52 @@ export async function onRequest(context) {
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
         const id = db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
         const maxOrder = db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
-        const cat = { id, name, description, image, order: maxOrder + 1 };
+        const cat = { id, name, description, image, order: maxOrder + 1, subCategories: [] };
         db.categories.push(cat);
         await writeKV(env, db);
         return jsonResponse(cat, 201);
+      }
+
+      const subCatCreateMatch = route.match(/^\/admin\/categories\/([^/]+)\/subcategories$/);
+      if (subCatCreateMatch && method === 'POST') {
+        const cat = db.categories.find((c) => c.id === subCatCreateMatch[1]);
+        if (!cat) return jsonResponse({ error: 'Category not found.' }, 404);
+        const name = String(body.name || '').trim();
+        if (!name) return jsonResponse({ error: 'Sub-category name is required.' }, 400);
+        if (!Array.isArray(cat.subCategories)) cat.subCategories = [];
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sub';
+        const id = cat.subCategories.some((s) => s.id === slug) ? generateId('sub') : slug;
+        const sub = { id, name };
+        cat.subCategories.push(sub);
+        await writeKV(env, db);
+        return jsonResponse(sub, 201);
+      }
+
+      const subCatItemMatch = route.match(/^\/admin\/categories\/([^/]+)\/subcategories\/([^/]+)$/);
+      if (subCatItemMatch) {
+        const cat = db.categories.find((c) => c.id === subCatItemMatch[1]);
+        if (!cat) return jsonResponse({ error: 'Category not found.' }, 404);
+        if (!Array.isArray(cat.subCategories)) cat.subCategories = [];
+        const subId = subCatItemMatch[2];
+        if (method === 'PUT') {
+          const sub = cat.subCategories.find((s) => s.id === subId);
+          if (!sub) return jsonResponse({ error: 'Sub-category not found.' }, 404);
+          if (body.name !== undefined) sub.name = String(body.name).trim();
+          await writeKV(env, db);
+          return jsonResponse(sub);
+        }
+        if (method === 'DELETE') {
+          const idx = cat.subCategories.findIndex((s) => s.id === subId);
+          if (idx === -1) return jsonResponse({ error: 'Sub-category not found.' }, 404);
+          cat.subCategories.splice(idx, 1);
+          for (const srv of db.services) {
+            if (srv.categoryId === cat.id && srv.subCategoryId === subId) {
+              srv.subCategoryId = '';
+            }
+          }
+          await writeKV(env, db);
+          return jsonResponse({ ok: true });
+        }
       }
 
       const catMatch = route.match(/^\/admin\/categories\/([^/]+)$/);
@@ -579,7 +638,7 @@ export async function onRequest(context) {
       }
 
       if (method === 'POST' && route === '/admin/services') {
-        const { categoryId, name, description, pricingType, prices, durationMinutes } = body;
+        const { categoryId, subCategoryId, name, description, pricingType, prices, durationMinutes } = body;
         if (!categoryId || !name?.trim() || !prices || Object.keys(prices).length === 0) {
           return jsonResponse({ error: 'Category, service name, and prices are required.' }, 400);
         }
@@ -590,6 +649,7 @@ export async function onRequest(context) {
         const service = {
           id: generateId('srv'),
           categoryId,
+          subCategoryId: String(subCategoryId || '').trim(),
           name: name.trim(),
           description: (description || '').trim(),
           pricingType: pricingType === 'flat' ? 'flat' : 'sized',
@@ -610,6 +670,7 @@ export async function onRequest(context) {
           if (!service) return jsonResponse({ error: 'Service not found.' }, 404);
           if (body.name !== undefined) service.name = String(body.name).trim();
           if (body.categoryId !== undefined) service.categoryId = body.categoryId;
+          if (body.subCategoryId !== undefined) service.subCategoryId = String(body.subCategoryId || '').trim();
           if (body.description !== undefined) service.description = String(body.description).trim();
           if (body.pricingType !== undefined) service.pricingType = body.pricingType;
           if (body.durationMinutes !== undefined) service.durationMinutes = Number(body.durationMinutes);

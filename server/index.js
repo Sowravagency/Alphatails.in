@@ -352,22 +352,33 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
   });
 });
 
-// Inventory CRUD (with image support)
+// Inventory CRUD (with full product fields & image support)
 app.post('/api/admin/products', requireAdmin, async (req, res) => {
-  const { name, sku, category, price, stock, image, description, badge } = req.body || {};
+  const {
+    name, sku, category, pet_type, weight, mfd_date, exp_date,
+    price, mrp, stock, badge, brand, description, image_url, image,
+  } = req.body || {};
   if (!name?.trim() || Number(price) < 0 || Number(stock) < 0) {
     return res.status(400).json({ error: 'Valid product name, price, and stock are required.' });
   }
+  const resolvedImg = String(image_url ?? image ?? '').trim();
   const product = {
     id: generateId('prod'),
     sku: (sku || `AT-${Date.now().toString().slice(-4)}`).trim(),
     name: name.trim(),
     category: (category || 'General').trim(),
+    pet_type: String(pet_type || '').trim(),
+    weight: String(weight || '').trim(),
+    mfd_date: String(mfd_date || '').trim(),
+    exp_date: String(exp_date || '').trim(),
     price: Number(price),
+    mrp: mrp !== undefined && mrp !== '' ? Math.max(0, Number(mrp)) : 0,
     stock: Number(stock),
-    image: (image || '').trim(),
-    description: (description || '').trim(),
     badge: (badge || '').trim(),
+    brand: String(brand || '').trim(),
+    description: (description || '').trim(),
+    image_url: resolvedImg,
+    image: resolvedImg,
     active: true,
   };
   req.db.products.unshift(product);
@@ -379,11 +390,17 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const product = req.db.products.find((p) => p.id === req.params.id);
   if (!product) return res.status(404).json({ error: 'Product not found.' });
 
-  const fields = ['name', 'sku', 'category', 'image', 'description', 'badge'];
+  const fields = ['name', 'sku', 'category', 'pet_type', 'weight', 'mfd_date', 'exp_date', 'badge', 'brand', 'description'];
   for (const f of fields) {
     if (req.body[f] !== undefined) product[f] = String(req.body[f]).trim();
   }
+  if (req.body.image_url !== undefined || req.body.image !== undefined) {
+    const resolvedImg = String(req.body.image_url ?? req.body.image ?? '').trim();
+    product.image_url = resolvedImg;
+    product.image = resolvedImg;
+  }
   if (req.body.price !== undefined) product.price = Math.max(0, Number(req.body.price));
+  if (req.body.mrp !== undefined) product.mrp = req.body.mrp === '' ? 0 : Math.max(0, Number(req.body.mrp));
   if (req.body.stock !== undefined) product.stock = Math.max(0, Number(req.body.stock));
   if (req.body.active !== undefined) product.active = Boolean(req.body.active);
 
@@ -477,10 +494,51 @@ app.post('/api/admin/categories', requireAdmin, async (req, res) => {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cat';
   const id = req.db.categories.some((c) => c.id === slug) ? generateId('cat') : slug;
   const maxOrder = req.db.categories.reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
-  const cat = { id, name, description, image, order: maxOrder + 1 };
+  const cat = { id, name, description, image, order: maxOrder + 1, subCategories: [] };
   req.db.categories.push(cat);
   await writeDB(req.db);
   res.status(201).json(cat);
+});
+
+app.post('/api/admin/categories/:id/subcategories', requireAdmin, async (req, res) => {
+  const cat = req.db.categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ error: 'Category not found.' });
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ error: 'Sub-category name is required.' });
+  if (!Array.isArray(cat.subCategories)) cat.subCategories = [];
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sub';
+  const id = cat.subCategories.some((s) => s.id === slug) ? generateId('sub') : slug;
+  const sub = { id, name };
+  cat.subCategories.push(sub);
+  await writeDB(req.db);
+  res.status(201).json(sub);
+});
+
+app.put('/api/admin/categories/:id/subcategories/:subId', requireAdmin, async (req, res) => {
+  const cat = req.db.categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ error: 'Category not found.' });
+  if (!Array.isArray(cat.subCategories)) cat.subCategories = [];
+  const sub = cat.subCategories.find((s) => s.id === req.params.subId);
+  if (!sub) return res.status(404).json({ error: 'Sub-category not found.' });
+  if (req.body.name !== undefined) sub.name = String(req.body.name).trim();
+  await writeDB(req.db);
+  res.json(sub);
+});
+
+app.delete('/api/admin/categories/:id/subcategories/:subId', requireAdmin, async (req, res) => {
+  const cat = req.db.categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ error: 'Category not found.' });
+  if (!Array.isArray(cat.subCategories)) cat.subCategories = [];
+  const idx = cat.subCategories.findIndex((s) => s.id === req.params.subId);
+  if (idx === -1) return res.status(404).json({ error: 'Sub-category not found.' });
+  cat.subCategories.splice(idx, 1);
+  for (const srv of req.db.services) {
+    if (srv.categoryId === cat.id && srv.subCategoryId === req.params.subId) {
+      srv.subCategoryId = '';
+    }
+  }
+  await writeDB(req.db);
+  res.json({ ok: true });
 });
 
 app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
@@ -505,7 +563,7 @@ app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
 });
 
 app.post('/api/admin/services', requireAdmin, async (req, res) => {
-  const { categoryId, name, description, pricingType, prices, durationMinutes } = req.body || {};
+  const { categoryId, subCategoryId, name, description, pricingType, prices, durationMinutes } = req.body || {};
   if (!categoryId || !name?.trim() || !prices || Object.keys(prices).length === 0) {
     return res.status(400).json({ error: 'Category, service name, and prices are required.' });
   }
@@ -516,6 +574,7 @@ app.post('/api/admin/services', requireAdmin, async (req, res) => {
   const service = {
     id: generateId('srv'),
     categoryId,
+    subCategoryId: String(subCategoryId || '').trim(),
     name: name.trim(),
     description: (description || '').trim(),
     pricingType: pricingType === 'flat' ? 'flat' : 'sized',
@@ -534,6 +593,7 @@ app.put('/api/admin/services/:id', requireAdmin, async (req, res) => {
 
   if (req.body.name !== undefined) service.name = String(req.body.name).trim();
   if (req.body.categoryId !== undefined) service.categoryId = req.body.categoryId;
+  if (req.body.subCategoryId !== undefined) service.subCategoryId = String(req.body.subCategoryId || '').trim();
   if (req.body.description !== undefined) service.description = String(req.body.description).trim();
   if (req.body.pricingType !== undefined) service.pricingType = req.body.pricingType;
   if (req.body.durationMinutes !== undefined) service.durationMinutes = Number(req.body.durationMinutes);

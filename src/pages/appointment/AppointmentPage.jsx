@@ -20,6 +20,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
 
   const initialCat = searchParams.get('category') || categories[0]?.id || 'bathing';
   const [activeCatId, setActiveCatId] = useState(initialCat);
+  const [activeSubCatId, setActiveSubCatId] = useState('all');
   const [selectedServiceId, setSelectedServiceId] = useState('');
   const [selectedSize, setSelectedSize] = useState('');
   const [date, setDate] = useState(todayISO());
@@ -37,10 +38,18 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
   const [confirmedBooking, setConfirmedBooking] = useState(null);
 
   const activeCategory = categories.find((c) => c.id === activeCatId);
-  const catServices = useMemo(
-    () => services.filter((s) => s.categoryId === activeCatId),
-    [services, activeCatId]
-  );
+  const activeSubCategories = Array.isArray(activeCategory?.subCategories)
+    ? activeCategory.subCategories
+    : [];
+  const catServices = useMemo(() => {
+    const inCat = services.filter((s) => s.categoryId === activeCatId);
+    if (activeSubCatId === 'all' || activeSubCategories.length === 0) return inCat;
+    return inCat.filter((s) => s.subCategoryId === activeSubCatId);
+  }, [services, activeCatId, activeSubCatId, activeSubCategories.length]);
+
+  useEffect(() => {
+    setActiveSubCatId('all');
+  }, [activeCatId]);
 
   useEffect(() => {
     if (categories.length > 0 && !categories.some((c) => c.id === activeCatId)) {
@@ -144,7 +153,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
             </p>
           </div>
 
-          <div className="tabs" style={{ marginBottom: 0 }}>
+          <div className="tabs" style={{ marginBottom: activeSubCategories.length > 0 ? 12 : 0 }}>
             {categories.map((cat, idx) => (
               <button
                 key={cat.id}
@@ -152,6 +161,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                 className={`tab-btn ${activeCatId === cat.id ? 'active' : ''}`}
                 onClick={() => {
                   setActiveCatId(cat.id);
+                  setActiveSubCatId('all');
                   setConfirmedBooking(null);
                   setError('');
                 }}
@@ -160,6 +170,28 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
               </button>
             ))}
           </div>
+
+          {activeSubCategories.length > 0 && (
+            <div className="size-pills" style={{ marginTop: 6 }}>
+              <button
+                type="button"
+                className={`pill-btn ${activeSubCatId === 'all' ? 'active' : ''}`}
+                onClick={() => setActiveSubCatId('all')}
+              >
+                All {activeCategory?.name}
+              </button>
+              {activeSubCategories.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  className={`pill-btn ${activeSubCatId === sub.id ? 'active' : ''}`}
+                  onClick={() => setActiveSubCatId(sub.id)}
+                >
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

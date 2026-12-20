@@ -57,7 +57,24 @@ export default function AdminPage({ onStorefrontRefresh }) {
   const [inventorySearch, setInventorySearch] = useState('');
 
   // Inventory form
-  const [newProd, setNewProd] = useState({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' });
+  const emptyProdForm = {
+    name: '',
+    sku: '',
+    category: 'Nutrition',
+    pet_type: '',
+    weight: '',
+    mfd_date: '',
+    exp_date: '',
+    price: '',
+    mrp: '',
+    stock: '',
+    badge: '',
+    brand: '',
+    description: '',
+    image_url: '',
+    image: '',
+  };
+  const [newProd, setNewProd] = useState(emptyProdForm);
   const [editingProd, setEditingProd] = useState(null);
 
   // Offline POS form
@@ -67,8 +84,10 @@ export default function AdminPage({ onStorefrontRefresh }) {
   // Services & Pricing editing
   const [editingService, setEditingService] = useState(null);
   const [newCategory, setNewCategory] = useState({ name: '', description: '' });
+  const [newSubCatInputs, setNewSubCatInputs] = useState({});
   const [newService, setNewService] = useState({
     categoryId: 'bathing',
+    subCategoryId: '',
     name: '',
     description: '',
     pricingType: 'sized',
@@ -116,8 +135,8 @@ export default function AdminPage({ onStorefrontRefresh }) {
 
   function handleImageUpload(file, isEditing) {
     compressAndSet(file, 480, (dataUrl) => {
-      if (isEditing) setEditingProd((prev) => ({ ...prev, image: dataUrl }));
-      else setNewProd((prev) => ({ ...prev, image: dataUrl }));
+      if (isEditing) setEditingProd((prev) => ({ ...prev, image_url: dataUrl, image: dataUrl }));
+      else setNewProd((prev) => ({ ...prev, image_url: dataUrl, image: dataUrl }));
     });
   }
 
@@ -247,7 +266,10 @@ export default function AdminPage({ onStorefrontRefresh }) {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         (p.sku || '').toLowerCase().includes(q) ||
-        (p.category || '').toLowerCase().includes(q)
+        (p.category || '').toLowerCase().includes(q) ||
+        (p.brand || '').toLowerCase().includes(q) ||
+        (p.pet_type || '').toLowerCase().includes(q) ||
+        (p.badge || '').toLowerCase().includes(q)
     );
   }, [products, inventorySearch]);
 
@@ -707,69 +729,127 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (editingProd) {
+                      const payload = { ...editingProd, image: editingProd.image_url || editingProd.image || '' };
                       runAndReload(
                         () => adminRequest(pin, `/api/admin/products/${editingProd.id}`, {
                           method: 'PUT',
-                          body: JSON.stringify(editingProd),
+                          body: JSON.stringify(payload),
                         }),
                         'Product updated!'
                       ).then(() => setEditingProd(null));
                     } else {
+                      const payload = { ...newProd, image: newProd.image_url || newProd.image || '' };
                       runAndReload(
                         () => adminRequest(pin, '/api/admin/products', {
                           method: 'POST',
-                          body: JSON.stringify(newProd),
+                          body: JSON.stringify(payload),
                         }),
                         'Product added to inventory!'
-                      ).then(() => setNewProd({ name: '', sku: '', category: 'Nutrition', price: '', stock: '', image: '', description: '', badge: '' }));
+                      ).then(() => setNewProd(emptyProdForm));
                     }
                   }}
                 >
-                  <div className="grid-3" style={{ gap: 12 }}>
-                    <div className="form-group">
-                      <label>Product Name *</label>
-                      <input className="input" required value={editingProd ? editingProd.name : newProd.name} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, name: e.target.value }) : setNewProd({ ...newProd, name: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Category</label>
-                      <input className="input" value={editingProd ? editingProd.category : newProd.category} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, category: e.target.value }) : setNewProd({ ...newProd, category: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>SKU</label>
-                      <input className="input" value={editingProd ? editingProd.sku : newProd.sku} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, sku: e.target.value }) : setNewProd({ ...newProd, sku: e.target.value })} placeholder="Auto if empty" />
-                    </div>
-                    <div className="form-group">
-                      <label>Price (₹) *</label>
-                      <input type="number" className="input" required min="0" value={editingProd ? editingProd.price : newProd.price} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, price: e.target.value }) : setNewProd({ ...newProd, price: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Stock Qty *</label>
-                      <input type="number" className="input" required min="0" value={editingProd ? editingProd.stock : newProd.stock} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, stock: e.target.value }) : setNewProd({ ...newProd, stock: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Description</label>
-                      <input className="input" value={editingProd ? editingProd.description : newProd.description} onChange={(e) => editingProd ? setEditingProd({ ...editingProd, description: e.target.value }) : setNewProd({ ...newProd, description: e.target.value })} />
-                    </div>
-                    <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                      <label>Product Image (Paste URL or Upload Photo)</label>
-                      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <input
-                          className="input"
-                          style={{ flex: 1, minWidth: 220 }}
-                          placeholder="https://example.com/product.jpg (or upload below)"
-                          value={editingProd ? (editingProd.image || '') : newProd.image}
-                          onChange={(e) => editingProd ? setEditingProd({ ...editingProd, image: e.target.value }) : setNewProd({ ...newProd, image: e.target.value })}
-                        />
-                        <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
-                          Upload Image
-                          <input type="file" accept="image/*" hidden onChange={(e) => handleImageUpload(e.target.files?.[0], Boolean(editingProd))} />
-                        </label>
-                        {(editingProd ? editingProd.image : newProd.image) && (
-                          <img src={editingProd ? editingProd.image : newProd.image} alt="Preview" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
-                        )}
+                  {(() => {
+                    const form = editingProd || newProd;
+                    const setField = (key, val) =>
+                      editingProd
+                        ? setEditingProd((prev) => ({ ...prev, [key]: val }))
+                        : setNewProd((prev) => ({ ...prev, [key]: val }));
+                    return (
+                      <div className="grid-3" style={{ gap: 12 }}>
+                        <div className="form-group">
+                          <label>name (Product Name) *</label>
+                          <input className="input" required value={form.name} onChange={(e) => setField('name', e.target.value)} placeholder="e.g. Royal Canin Adult Dog Food" />
+                        </div>
+                        <div className="form-group">
+                          <label>sku</label>
+                          <input className="input" value={form.sku} onChange={(e) => setField('sku', e.target.value)} placeholder="Auto if empty" />
+                        </div>
+                        <div className="form-group">
+                          <label>category</label>
+                          <input className="input" value={form.category} onChange={(e) => setField('category', e.target.value)} placeholder="e.g. Nutrition, Toys" />
+                        </div>
+                        <div className="form-group">
+                          <label>pet_type</label>
+                          <input className="input" list="pet-type-options" value={form.pet_type} onChange={(e) => setField('pet_type', e.target.value)} placeholder="e.g. Dog, Cat, All Pets" />
+                          <datalist id="pet-type-options">
+                            <option value="Dog" />
+                            <option value="Cat" />
+                            <option value="Puppy" />
+                            <option value="Kitten" />
+                            <option value="Bird" />
+                            <option value="All Pets" />
+                          </datalist>
+                        </div>
+                        <div className="form-group">
+                          <label>weight</label>
+                          <input className="input" value={form.weight} onChange={(e) => setField('weight', e.target.value)} placeholder="e.g. 500ml, 3kg, 150g" />
+                        </div>
+                        <div className="form-group">
+                          <label>brand</label>
+                          <input className="input" value={form.brand} onChange={(e) => setField('brand', e.target.value)} placeholder="e.g. AlphaTails, Drools" />
+                        </div>
+                        <div className="form-group">
+                          <label>mfd_date</label>
+                          <input type="date" className="input" value={form.mfd_date} onChange={(e) => setField('mfd_date', e.target.value)} />
+                        </div>
+                        <div className="form-group">
+                          <label>exp_date</label>
+                          <input type="date" className="input" value={form.exp_date} onChange={(e) => setField('exp_date', e.target.value)} />
+                        </div>
+                        <div className="form-group">
+                          <label>badge</label>
+                          <input className="input" list="badge-options" value={form.badge} onChange={(e) => setField('badge', e.target.value)} placeholder="e.g. Bestseller, New, Sale" />
+                          <datalist id="badge-options">
+                            <option value="Bestseller" />
+                            <option value="Popular" />
+                            <option value="New" />
+                            <option value="Sale" />
+                            <option value="Vet Recommended" />
+                          </datalist>
+                        </div>
+                        <div className="form-group">
+                          <label>price (₹) *</label>
+                          <input type="number" className="input" required min="0" value={form.price} onChange={(e) => setField('price', e.target.value)} placeholder="Selling price" />
+                        </div>
+                        <div className="form-group">
+                          <label>mrp (₹)</label>
+                          <input type="number" className="input" min="0" value={form.mrp} onChange={(e) => setField('mrp', e.target.value)} placeholder="Original MRP" />
+                        </div>
+                        <div className="form-group">
+                          <label>stock *</label>
+                          <input type="number" className="input" required min="0" value={form.stock} onChange={(e) => setField('stock', e.target.value)} placeholder="Quantity" />
+                        </div>
+                        <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                          <label>description</label>
+                          <input className="input" value={form.description} onChange={(e) => setField('description', e.target.value)} placeholder="Product details, ingredients, usage notes..." />
+                        </div>
+                        <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                          <label>image_url (Paste URL or Upload Photo)</label>
+                          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <input
+                              className="input"
+                              style={{ flex: 1, minWidth: 220 }}
+                              placeholder="https://example.com/product.jpg (or upload below)"
+                              value={form.image_url || ''}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (editingProd) setEditingProd((prev) => ({ ...prev, image_url: val, image: val }));
+                                else setNewProd((prev) => ({ ...prev, image_url: val, image: val }));
+                              }}
+                            />
+                            <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', marginBottom: 0 }}>
+                              Upload Image
+                              <input type="file" accept="image/*" hidden onChange={(e) => handleImageUpload(e.target.files?.[0], Boolean(editingProd))} />
+                            </label>
+                            {form.image_url && (
+                              <img src={form.image_url} alt="Preview" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }} />
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
                   <div style={{ display: 'flex', gap: 10 }}>
                     <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
                       <Plus size={15} /> {editingProd ? 'Save Changes' : 'Add Product'}
@@ -785,82 +865,144 @@ export default function AdminPage({ onStorefrontRefresh }) {
                 <div className="admin-toolbar">
                   <div className="admin-search">
                     <Search size={16} />
-                    <input className="input" placeholder="Search inventory by name, SKU, category..." value={inventorySearch} onChange={(e) => setInventorySearch(e.target.value)} />
+                    <input className="input" placeholder="Search inventory by name, SKU, category, brand, pet type..." value={inventorySearch} onChange={(e) => setInventorySearch(e.target.value)} />
                   </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      downloadCSV(
+                        `alphatails-inventory-${today}.csv`,
+                        ['name', 'sku', 'category', 'pet_type', 'weight', 'mfd_date', 'exp_date', 'price', 'mrp', 'stock', 'badge', 'brand', 'description', 'image_url'],
+                        filteredProducts.map((p) => [
+                          p.name, p.sku, p.category, p.pet_type || '', p.weight || '',
+                          p.mfd_date || '', p.exp_date || '', p.price, p.mrp || '',
+                          p.stock, p.badge || '', p.brand || '', p.description || '',
+                          p.image_url || p.image || '',
+                        ])
+                      )
+                    }
+                  >
+                    <Download size={14} /> Export CSV
+                  </button>
                 </div>
                 <div className="table-wrap">
                   <table>
                     <thead>
                       <tr>
                         <th>SKU & Name</th>
-                        <th>Category</th>
-                        <th>Price</th>
+                        <th>Details</th>
+                        <th>Price / MRP</th>
                         <th>Quick Stock Adjust</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredProducts.map((p) => (
-                        <tr key={p.id}>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              {p.image && <img src={p.image} alt={p.name} style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--border)' }} />}
-                              <div>
-                                <strong>{p.name}</strong>
-                                <div className="muted" style={{ fontSize: '0.78rem' }}>{p.sku}</div>
+                      {filteredProducts.map((p) => {
+                        const img = p.image_url || p.image;
+                        return (
+                          <tr key={p.id}>
+                            <td>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                {img && <img src={img} alt={p.name} style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', border: '1px solid var(--border)' }} />}
+                                <div>
+                                  <strong>{p.name}</strong>{' '}
+                                  {p.badge && <span className="badge badge-teal">{p.badge}</span>}
+                                  <div className="muted" style={{ fontSize: '0.78rem' }}>
+                                    {p.sku}{p.brand ? ` • ${p.brand}` : ''}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          </td>
-                          <td>{p.category}</td>
-                          <td><strong>{formatINR(p.price)}</strong></td>
-                          <td>
-                            <div className="stock-stepper">
-                              <button
-                                type="button"
-                                className="stock-step-btn"
-                                disabled={p.stock <= 0}
-                                onClick={() =>
-                                  runAndReload(
-                                    () => adminRequest(pin, `/api/admin/products/${p.id}`, {
-                                      method: 'PUT',
-                                      body: JSON.stringify({ stock: Math.max(0, p.stock - 1) }),
-                                    }),
-                                    `Stock updated for ${p.name}`
-                                  )
-                                }
-                              >
-                                <Minus size={13} />
-                              </button>
-                              <span className={`badge ${p.stock <= 5 ? 'badge-pending' : 'badge-completed'}`}>
-                                {p.stock} units
-                              </span>
-                              <button
-                                type="button"
-                                className="stock-step-btn"
-                                onClick={() =>
-                                  runAndReload(
-                                    () => adminRequest(pin, `/api/admin/products/${p.id}`, {
-                                      method: 'PUT',
-                                      body: JSON.stringify({ stock: p.stock + 1 }),
-                                    }),
-                                    `Stock updated for ${p.name}`
-                                  )
-                                }
-                              >
-                                <Plus size={13} />
-                              </button>
-                            </div>
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingProd(p)}>Edit</button>
-                              <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/products/${p.id}`, { method: 'DELETE' }), 'Product deleted.')}>
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td>
+                              <div style={{ fontSize: '0.84rem' }}>{p.category}</div>
+                              <div className="muted" style={{ fontSize: '0.78rem' }}>
+                                {[p.pet_type, p.weight].filter(Boolean).join(' • ') || '—'}
+                              </div>
+                              {(p.mfd_date || p.exp_date) && (
+                                <div className="muted" style={{ fontSize: '0.75rem' }}>
+                                  {p.mfd_date ? `MFD: ${p.mfd_date}` : ''}{p.mfd_date && p.exp_date ? ' | ' : ''}{p.exp_date ? `EXP: ${p.exp_date}` : ''}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <strong>{formatINR(p.price)}</strong>
+                              {Number(p.mrp) > Number(p.price) && (
+                                <div className="muted" style={{ fontSize: '0.78rem', textDecoration: 'line-through' }}>
+                                  MRP: {formatINR(p.mrp)}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <div className="stock-stepper">
+                                <button
+                                  type="button"
+                                  className="stock-step-btn"
+                                  disabled={p.stock <= 0}
+                                  onClick={() =>
+                                    runAndReload(
+                                      () => adminRequest(pin, `/api/admin/products/${p.id}`, {
+                                        method: 'PUT',
+                                        body: JSON.stringify({ stock: Math.max(0, p.stock - 1) }),
+                                      }),
+                                      `Stock updated for ${p.name}`
+                                    )
+                                  }
+                                >
+                                  <Minus size={13} />
+                                </button>
+                                <span className={`badge ${p.stock <= 5 ? 'badge-pending' : 'badge-completed'}`}>
+                                  {p.stock} units
+                                </span>
+                                <button
+                                  type="button"
+                                  className="stock-step-btn"
+                                  onClick={() =>
+                                    runAndReload(
+                                      () => adminRequest(pin, `/api/admin/products/${p.id}`, {
+                                        method: 'PUT',
+                                        body: JSON.stringify({ stock: p.stock + 1 }),
+                                      }),
+                                      `Stock updated for ${p.name}`
+                                    )
+                                  }
+                                >
+                                  <Plus size={13} />
+                                </button>
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline"
+                                  onClick={() =>
+                                    setEditingProd({
+                                      ...emptyProdForm,
+                                      ...p,
+                                      pet_type: p.pet_type || '',
+                                      weight: p.weight || '',
+                                      mfd_date: p.mfd_date || '',
+                                      exp_date: p.exp_date || '',
+                                      mrp: p.mrp ?? '',
+                                      brand: p.brand || '',
+                                      badge: p.badge || '',
+                                      description: p.description || '',
+                                      image_url: p.image_url || p.image || '',
+                                      image: p.image_url || p.image || '',
+                                    })
+                                  }
+                                >
+                                  Edit
+                                </button>
+                                <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/products/${p.id}`, { method: 'DELETE' }), 'Product deleted.')}>
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -989,55 +1131,146 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   </button>
                 </form>
 
-                <div className="grid-3" style={{ gap: 12 }}>
-                  {categories.map((c) => (
-                    <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
-                      <div className="form-group" style={{ marginBottom: 8 }}>
-                        <label>Category Name</label>
-                        <input
-                          className="input"
-                          defaultValue={c.name}
-                          onBlur={(e) => {
-                            if (e.target.value.trim() && e.target.value.trim() !== c.name) {
+                <div className="grid-2" style={{ gap: 14 }}>
+                  {categories.map((c) => {
+                    const subCats = Array.isArray(c.subCategories) ? c.subCategories : [];
+                    const subVal = newSubCatInputs[c.id] || '';
+                    return (
+                      <div key={c.id} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+                        <div className="form-group" style={{ marginBottom: 8 }}>
+                          <label>Category Name</label>
+                          <input
+                            className="input"
+                            defaultValue={c.name}
+                            onBlur={(e) => {
+                              if (e.target.value.trim() && e.target.value.trim() !== c.name) {
+                                runAndReload(
+                                  () => adminRequest(pin, `/api/admin/categories/${c.id}`, {
+                                    method: 'PUT',
+                                    body: JSON.stringify({ name: e.target.value.trim() }),
+                                  }),
+                                  'Category renamed!'
+                                );
+                              }
+                            }}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                          <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            title="Delete category"
+                            onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }), `Category "${c.name}" deleted.`)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+
+                        <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+                          <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#123b36', marginBottom: 6 }}>
+                            Sub-Categories ({subCats.length})
+                          </label>
+                          {subCats.length > 0 && (
+                            <div style={{ display: 'grid', gap: 6, marginBottom: 8 }}>
+                              {subCats.map((sub) => (
+                                <div key={sub.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                  <input
+                                    className="input"
+                                    style={{ padding: '6px 10px', fontSize: '0.85rem' }}
+                                    defaultValue={sub.name}
+                                    onBlur={(e) => {
+                                      if (e.target.value.trim() && e.target.value.trim() !== sub.name) {
+                                        runAndReload(
+                                          () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories/${sub.id}`, {
+                                            method: 'PUT',
+                                            body: JSON.stringify({ name: e.target.value.trim() }),
+                                          }),
+                                          'Sub-category renamed!'
+                                        );
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-danger"
+                                    title="Delete sub-category"
+                                    onClick={() =>
+                                      runAndReload(
+                                        () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories/${sub.id}`, {
+                                          method: 'DELETE',
+                                        }),
+                                        `Sub-category "${sub.name}" deleted.`
+                                      )
+                                    }
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <form
+                            style={{ display: 'flex', gap: 6 }}
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              if (!subVal.trim()) return;
                               runAndReload(
-                                () => adminRequest(pin, `/api/admin/categories/${c.id}`, {
-                                  method: 'PUT',
-                                  body: JSON.stringify({ name: e.target.value.trim() }),
+                                () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({ name: subVal.trim() }),
                                 }),
-                                'Category renamed!'
-                              );
-                            }
-                          }}
-                        />
+                                `Sub-category "${subVal.trim()}" added to ${c.name}!`
+                              ).then(() => setNewSubCatInputs((prev) => ({ ...prev, [c.id]: '' })));
+                            }}
+                          >
+                            <input
+                              className="input"
+                              style={{ padding: '6px 10px', fontSize: '0.84rem' }}
+                              placeholder="Add sub-category..."
+                              value={subVal}
+                              onChange={(e) => setNewSubCatInputs((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                            />
+                            <button type="submit" className="btn btn-sm btn-outline" style={{ whiteSpace: 'nowrap' }}>
+                              <Plus size={13} /> Add
+                            </button>
+                          </form>
+                        </div>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          title="Delete category"
-                          onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/categories/${c.id}`, { method: 'DELETE' }), `Category "${c.name}" deleted.`)}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
               {editingService && (
                 <div className="card" style={{ borderColor: '#123b36', borderWidth: 2 }}>
                   <h3 style={{ marginBottom: 12 }}>Edit Service: {editingService.name}</h3>
-                  <div className="grid-2" style={{ gap: 12 }}>
+                  <div className="grid-3" style={{ gap: 12 }}>
                     <div className="form-group">
                       <label>Service Name</label>
                       <input className="input" value={editingService.name} onChange={(e) => setEditingService({ ...editingService, name: e.target.value })} />
                     </div>
                     <div className="form-group">
                       <label>Category</label>
-                      <select className="select" value={editingService.categoryId} onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value })}>
+                      <select
+                        className="select"
+                        value={editingService.categoryId}
+                        onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value, subCategoryId: '' })}
+                      >
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Sub-Category (optional)</label>
+                      <select
+                        className="select"
+                        value={editingService.subCategoryId || ''}
+                        onChange={(e) => setEditingService({ ...editingService, subCategoryId: e.target.value })}
+                      >
+                        <option value="">None</option>
+                        {(categories.find((c) => c.id === editingService.categoryId)?.subCategories || []).map((sub) => (
+                          <option key={sub.id} value={sub.id}>{sub.name}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -1093,20 +1326,38 @@ export default function AdminPage({ onStorefrontRefresh }) {
                         method: 'POST',
                         body: JSON.stringify({
                           categoryId: newService.categoryId,
+                          subCategoryId: newService.subCategoryId || '',
                           name: newService.name,
                           description: newService.description,
                           prices,
                         }),
                       }),
                       'New service added!'
-                    ).then(() => setNewService({ ...newService, name: '', description: '' }));
+                    ).then(() => setNewService({ ...newService, name: '', description: '', subCategoryId: '' }));
                   }}
                 >
-                  <div className="grid-2" style={{ gap: 12 }}>
+                  <div className="grid-3" style={{ gap: 12 }}>
                     <div className="form-group">
                       <label>Category</label>
-                      <select className="select" value={newService.categoryId} onChange={(e) => setNewService({ ...newService, categoryId: e.target.value })}>
+                      <select
+                        className="select"
+                        value={newService.categoryId}
+                        onChange={(e) => setNewService({ ...newService, categoryId: e.target.value, subCategoryId: '' })}
+                      >
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Sub-Category (optional)</label>
+                      <select
+                        className="select"
+                        value={newService.subCategoryId}
+                        onChange={(e) => setNewService({ ...newService, subCategoryId: e.target.value })}
+                      >
+                        <option value="">None</option>
+                        {(categories.find((c) => c.id === newService.categoryId)?.subCategories || []).map((sub) => (
+                          <option key={sub.id} value={sub.id}>{sub.name}</option>
+                        ))}
                       </select>
                     </div>
                     <div className="form-group">
@@ -1129,34 +1380,41 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   <thead>
                     <tr>
                       <th>Service Name</th>
-                      <th>Category</th>
+                      <th>Category / Sub-Category</th>
                       <th>Pricing</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {services.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <strong>{s.name}</strong>
-                          <div className="muted" style={{ fontSize: '0.8rem' }}>{s.description}</div>
-                        </td>
-                        <td>{categories.find((c) => c.id === s.categoryId)?.name || s.categoryId}</td>
-                        <td>
-                          {Object.entries(s.prices).map(([k, v]) => (
-                            <div key={k} style={{ fontSize: '0.84rem' }}>{k}: <strong>{formatINR(v)}</strong></div>
-                          ))}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 8 }}>
-                            <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingService(s)}>Edit</button>
-                            <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/services/${s.id}`, { method: 'DELETE' }), 'Service removed.')}>
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {services.map((s) => {
+                      const cat = categories.find((c) => c.id === s.categoryId);
+                      const sub = (cat?.subCategories || []).find((sc) => sc.id === s.subCategoryId);
+                      return (
+                        <tr key={s.id}>
+                          <td>
+                            <strong>{s.name}</strong>
+                            <div className="muted" style={{ fontSize: '0.8rem' }}>{s.description}</div>
+                          </td>
+                          <td>
+                            <div>{cat?.name || s.categoryId}</div>
+                            {sub && <span className="badge badge-teal" style={{ marginTop: 4 }}>{sub.name}</span>}
+                          </td>
+                          <td>
+                            {Object.entries(s.prices).map(([k, v]) => (
+                              <div key={k} style={{ fontSize: '0.84rem' }}>{k}: <strong>{formatINR(v)}</strong></div>
+                            ))}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingService(s)}>Edit</button>
+                              <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/services/${s.id}`, { method: 'DELETE' }), 'Service removed.')}>
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -5,7 +5,7 @@ import {
   LayoutDashboard, LogOut, Calendar, ShoppingBag, Package,
   Store, Scissors, Clock, Plus, Trash2, Lock, Unlock,
   ArrowLeft, Image as ImageIcon, MessageSquare, Menu, X,
-  Search, Download, AlertTriangle, Minus, RefreshCw
+  Search, Download, Upload, FileSpreadsheet, AlertTriangle, Minus, RefreshCw
 } from 'lucide-react';
 import { adminRequest, formatINR } from '../../api.js';
 import AlphaTailsLogo from '../../components/AlphaTailsLogo.jsx';
@@ -13,6 +13,65 @@ import AlphaTailsLogo from '../../components/AlphaTailsLogo.jsx';
 function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const INVENTORY_CSV_HEADERS = [
+  'name', 'sku', 'category', 'pet_type', 'weight', 'mfd_date', 'exp_date',
+  'price', 'mrp', 'stock', 'badge', 'brand', 'description', 'image_url',
+];
+
+function parseCSV(text) {
+  const clean = String(text || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i];
+    const next = clean[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      i += 1;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  const nonEmpty = rows.filter((r) => r.some((cell) => String(cell).trim() !== ''));
+  if (nonEmpty.length < 2) return [];
+  const headers = nonEmpty[0].map((h) => String(h).trim().toLowerCase().replace(/\s+/g, '_'));
+  return nonEmpty.slice(1).map((cols) => {
+    const obj = {};
+    headers.forEach((h, idx) => {
+      if (h) obj[h] = cols[idx] !== undefined ? String(cols[idx]).trim() : '';
+    });
+    return obj;
+  });
 }
 
 function downloadCSV(filename, headers, rows) {
@@ -112,6 +171,32 @@ export default function AdminPage({ onStorefrontRefresh }) {
     image: '',
     productId: '',
   });
+
+  function handleInventoryCsvUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const parsedRows = parseCSV(ev.target?.result || '');
+        if (parsedRows.length === 0) {
+          setError('CSV file is empty or missing product rows. Download the template format and try again.');
+          return;
+        }
+        const res = await adminRequest(pin, '/api/admin/products/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ products: parsedRows }),
+        });
+        await loadAdmin(pin);
+        if (onStorefrontRefresh) onStorefrontRefresh();
+        flash(`CSV imported! Added: ${res.added}, Updated: ${res.updated}${res.skipped ? `, Skipped: ${res.skipped}` : ''}.`);
+      } catch (err) {
+        setError(err.message || 'Failed to import CSV file.');
+      }
+    };
+    reader.readAsText(file);
+  }
 
   function compressAndSet(file, maxDim, callback) {
     if (!file) return;
@@ -722,6 +807,41 @@ export default function AdminPage({ onStorefrontRefresh }) {
           {/* TAB: INVENTORY */}
           {tab === 'inventory' && (
             <div style={{ display: 'grid', gap: 22 }}>
+              <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, background: 'linear-gradient(135deg, #ffffff 0%, #f0faf9 100%)' }}>
+                <div>
+                  <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <FileSpreadsheet size={18} color="#123b36" /> Bulk CSV Import / Export
+                  </h3>
+                  <p className="muted" style={{ fontSize: '0.86rem' }}>
+                    Download the template CSV, fill in your products in Excel/Google Sheets, and upload it here. Matching SKUs are automatically updated.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() =>
+                      downloadCSV(
+                        'alphatails-inventory-template.csv',
+                        INVENTORY_CSV_HEADERS,
+                        [[
+                          'Oatmeal Soothing Shampoo', 'AT-SHM-01', 'Bath & Care', 'Dog', '500ml',
+                          '2026-01-15', '2028-01-15', '499', '599', '25', 'Bestseller',
+                          'AlphaTails', 'Gentle pH-balanced oatmeal shampoo for sensitive skin.',
+                          'https://example.com/shampoo.jpg',
+                        ]]
+                      )
+                    }
+                  >
+                    <Download size={14} /> Download Format (CSV)
+                  </button>
+                  <label className="btn btn-primary btn-sm" style={{ background: '#123b36', cursor: 'pointer', marginBottom: 0 }}>
+                    <Upload size={14} /> Upload CSV File
+                    <input type="file" accept=".csv,text/csv" hidden onChange={handleInventoryCsvUpload} />
+                  </label>
+                </div>
+              </div>
+
               <div className="card">
                 <h3 style={{ marginBottom: 14 }}>{editingProd ? `Edit Product: ${editingProd.name}` : 'Add New Product'}</h3>
                 <form
@@ -872,7 +992,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
                     onClick={() =>
                       downloadCSV(
                         `alphatails-inventory-${today}.csv`,
-                        ['name', 'sku', 'category', 'pet_type', 'weight', 'mfd_date', 'exp_date', 'price', 'mrp', 'stock', 'badge', 'brand', 'description', 'image_url'],
+                        INVENTORY_CSV_HEADERS,
                         filteredProducts.map((p) => [
                           p.name, p.sku, p.category, p.pet_type || '', p.weight || '',
                           p.mfd_date || '', p.exp_date || '', p.price, p.mrp || '',

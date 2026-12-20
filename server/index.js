@@ -386,6 +386,75 @@ app.post('/api/admin/products', requireAdmin, async (req, res) => {
   res.status(201).json(product);
 });
 
+app.post('/api/admin/products/bulk', requireAdmin, async (req, res) => {
+  const items = Array.isArray(req.body?.products) ? req.body.products : [];
+  if (items.length === 0) {
+    return res.status(400).json({ error: 'No product rows found in CSV.' });
+  }
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  const cleanNum = (v) => {
+    const n = Number(String(v ?? '').replace(/[₹,/\-\s]/g, ''));
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  for (const row of items) {
+    const name = String(row?.name || '').trim();
+    if (!name) {
+      skipped += 1;
+      continue;
+    }
+    const rawSku = String(row?.sku || '').trim();
+    const resolvedImg = String(row?.image_url ?? row?.image ?? '').trim();
+    const existing = rawSku
+      ? req.db.products.find((p) => (p.sku || '').toLowerCase() === rawSku.toLowerCase())
+      : null;
+    if (existing) {
+      existing.name = name;
+      if (row.category !== undefined && String(row.category).trim()) existing.category = String(row.category).trim();
+      if (row.pet_type !== undefined) existing.pet_type = String(row.pet_type).trim();
+      if (row.weight !== undefined) existing.weight = String(row.weight).trim();
+      if (row.mfd_date !== undefined) existing.mfd_date = String(row.mfd_date).trim();
+      if (row.exp_date !== undefined) existing.exp_date = String(row.exp_date).trim();
+      if (row.price !== undefined && String(row.price).trim() !== '') existing.price = cleanNum(row.price);
+      if (row.mrp !== undefined && String(row.mrp).trim() !== '') existing.mrp = cleanNum(row.mrp);
+      if (row.stock !== undefined && String(row.stock).trim() !== '') existing.stock = Math.floor(cleanNum(row.stock));
+      if (row.badge !== undefined) existing.badge = String(row.badge).trim();
+      if (row.brand !== undefined) existing.brand = String(row.brand).trim();
+      if (row.description !== undefined) existing.description = String(row.description).trim();
+      if (resolvedImg) {
+        existing.image_url = resolvedImg;
+        existing.image = resolvedImg;
+      }
+      existing.active = true;
+      updated += 1;
+    } else {
+      req.db.products.unshift({
+        id: generateId('prod'),
+        sku: rawSku || `AT-${Date.now().toString().slice(-4)}-${added}`,
+        name,
+        category: String(row.category || 'General').trim(),
+        pet_type: String(row.pet_type || '').trim(),
+        weight: String(row.weight || '').trim(),
+        mfd_date: String(row.mfd_date || '').trim(),
+        exp_date: String(row.exp_date || '').trim(),
+        price: cleanNum(row.price),
+        mrp: row.mrp !== undefined && String(row.mrp).trim() !== '' ? cleanNum(row.mrp) : 0,
+        stock: Math.floor(cleanNum(row.stock)),
+        badge: String(row.badge || '').trim(),
+        brand: String(row.brand || '').trim(),
+        description: String(row.description || '').trim(),
+        image_url: resolvedImg,
+        image: resolvedImg,
+        active: true,
+      });
+      added += 1;
+    }
+  }
+  await writeDB(req.db);
+  res.status(201).json({ added, updated, skipped });
+});
+
 app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const product = req.db.products.find((p) => p.id === req.params.id);
   if (!product) return res.status(404).json({ error: 'Product not found.' });

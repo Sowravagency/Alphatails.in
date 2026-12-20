@@ -458,6 +458,75 @@ export async function onRequest(context) {
         return jsonResponse(product, 201);
       }
 
+      if (method === 'POST' && route === '/admin/products/bulk') {
+        const items = Array.isArray(body.products) ? body.products : [];
+        if (items.length === 0) {
+          return jsonResponse({ error: 'No product rows found in CSV.' }, 400);
+        }
+        let added = 0;
+        let updated = 0;
+        let skipped = 0;
+        const cleanNum = (v) => {
+          const n = Number(String(v ?? '').replace(/[₹,/\-\s]/g, ''));
+          return Number.isFinite(n) && n >= 0 ? n : 0;
+        };
+        for (const row of items) {
+          const name = String(row?.name || '').trim();
+          if (!name) {
+            skipped += 1;
+            continue;
+          }
+          const rawSku = String(row?.sku || '').trim();
+          const resolvedImg = String(row?.image_url ?? row?.image ?? '').trim();
+          const existing = rawSku
+            ? db.products.find((p) => (p.sku || '').toLowerCase() === rawSku.toLowerCase())
+            : null;
+          if (existing) {
+            existing.name = name;
+            if (row.category !== undefined && String(row.category).trim()) existing.category = String(row.category).trim();
+            if (row.pet_type !== undefined) existing.pet_type = String(row.pet_type).trim();
+            if (row.weight !== undefined) existing.weight = String(row.weight).trim();
+            if (row.mfd_date !== undefined) existing.mfd_date = String(row.mfd_date).trim();
+            if (row.exp_date !== undefined) existing.exp_date = String(row.exp_date).trim();
+            if (row.price !== undefined && String(row.price).trim() !== '') existing.price = cleanNum(row.price);
+            if (row.mrp !== undefined && String(row.mrp).trim() !== '') existing.mrp = cleanNum(row.mrp);
+            if (row.stock !== undefined && String(row.stock).trim() !== '') existing.stock = Math.floor(cleanNum(row.stock));
+            if (row.badge !== undefined) existing.badge = String(row.badge).trim();
+            if (row.brand !== undefined) existing.brand = String(row.brand).trim();
+            if (row.description !== undefined) existing.description = String(row.description).trim();
+            if (resolvedImg) {
+              existing.image_url = resolvedImg;
+              existing.image = resolvedImg;
+            }
+            existing.active = true;
+            updated += 1;
+          } else {
+            db.products.unshift({
+              id: generateId('prod'),
+              sku: rawSku || `AT-${Date.now().toString().slice(-4)}-${added}`,
+              name,
+              category: String(row.category || 'General').trim(),
+              pet_type: String(row.pet_type || '').trim(),
+              weight: String(row.weight || '').trim(),
+              mfd_date: String(row.mfd_date || '').trim(),
+              exp_date: String(row.exp_date || '').trim(),
+              price: cleanNum(row.price),
+              mrp: row.mrp !== undefined && String(row.mrp).trim() !== '' ? cleanNum(row.mrp) : 0,
+              stock: Math.floor(cleanNum(row.stock)),
+              badge: String(row.badge || '').trim(),
+              brand: String(row.brand || '').trim(),
+              description: String(row.description || '').trim(),
+              image_url: resolvedImg,
+              image: resolvedImg,
+              active: true,
+            });
+            added += 1;
+          }
+        }
+        await writeKV(env, db);
+        return jsonResponse({ added, updated, skipped }, 201);
+      }
+
       const prodMatch = route.match(/^\/admin\/products\/([^/]+)$/);
       if (prodMatch) {
         const prodId = prodMatch[1];

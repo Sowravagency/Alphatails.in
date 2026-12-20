@@ -64,6 +64,7 @@ export default function HomePage({ data, onAddToCart }) {
   const products = (data?.products || []).slice(0, 6);
   const groomingServices = (data?.services || []).filter((s) => s.categoryId === 'grooming');
   const settings = data?.settings || {};
+  const activeOffers = (data?.offers || []).filter((o) => o.active !== false);
   const siteImages = settings.siteImages || {};
   const promoBanner = settings.promoBanner || {};
   const heroStudioImg = siteImages.studioRoom || '/images/studio-room.jpg';
@@ -75,6 +76,52 @@ export default function HomePage({ data, onAddToCart }) {
 
   return (
     <div>
+      {/* Special Offers (shown only when admin has active offers) */}
+      {activeOffers.length > 0 && (
+        <section className="section" style={{ paddingTop: 28, paddingBottom: 12 }}>
+          <div className="container">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+              <Sparkles size={20} color="#00796B" />
+              <h3 style={{ fontSize: '1.25rem' }}>Special Offers</h3>
+            </div>
+            <div className="grid-3" style={{ gap: 16 }}>
+              {activeOffers.map((offer) => (
+                <div
+                  key={offer.id}
+                  className="card"
+                  style={{
+                    borderColor: 'rgba(0,121,107,0.35)',
+                    background: 'linear-gradient(135deg, #ffffff 0%, #e6faf8 100%)',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="badge badge-teal">{offer.badge || 'Special Offer'}</span>
+                    {offer.discountText && (
+                      <strong style={{ color: '#00796B', fontSize: '0.95rem' }}>{offer.discountText}</strong>
+                    )}
+                  </div>
+                  <h4 style={{ fontSize: '1.05rem', color: '#023047' }}>{offer.title}</h4>
+                  {offer.description && (
+                    <p className="muted" style={{ fontSize: '0.88rem', flex: 1 }}>{offer.description}</p>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 'auto', paddingTop: 6, flexWrap: 'wrap' }}>
+                    {offer.couponCode ? (
+                      <span style={{ fontSize: '0.8rem', fontWeight: 800, background: '#123b36', color: '#fff', padding: '4px 10px', borderRadius: 8, letterSpacing: '0.04em' }}>
+                        CODE: {offer.couponCode}
+                      </span>
+                    ) : <span />}
+                    <Link to={offer.targetLink || '/shop'} className="btn btn-primary btn-sm">
+                      Claim <ArrowRight size={14} />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 1. Split Bento Hero */}
       <section className="vetic-hero">
         <div className="container vetic-hero-grid">

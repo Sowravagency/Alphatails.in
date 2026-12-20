@@ -26,6 +26,8 @@ import { DEFAULT_DATA } from '../shared/defaultData.js';
 function ensureShape(db) {
   if (!Array.isArray(db.users)) db.users = [];
   if (!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
+  if (!Array.isArray(db.coupons)) db.coupons = [];
+  if (!Array.isArray(db.offers)) db.offers = [];
   if (!db.settings.adminEmail) db.settings.adminEmail = ADMIN_EMAIL;
   if (!db.settings.siteImages) {
     db.settings.siteImages = structuredClone(DEFAULT_DATA.settings.siteImages);
@@ -34,6 +36,35 @@ function ensureShape(db) {
     db.settings.promoBanner = structuredClone(DEFAULT_DATA.settings.promoBanner);
   }
   return db;
+}
+
+function computeCouponDiscount(db, rawCode, subtotal) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return { error: 'Please enter a coupon code.', statusCode: 400 };
+  const coupon = db.coupons.find((c) => (c.code || '').toUpperCase() === code);
+  if (!coupon) return { error: `Coupon "${code}" not found.`, statusCode: 404 };
+  if (coupon.active === false) return { error: `Coupon "${code}" is currently inactive.`, statusCode: 400 };
+  const today = new Date().toISOString().slice(0, 10);
+  if (coupon.expiryDate && coupon.expiryDate < today) {
+    return { error: `Coupon "${code}" has expired.`, statusCode: 400 };
+  }
+  const minAmt = Number(coupon.minOrderAmount) || 0;
+  if (subtotal < minAmt) {
+    return { error: `Minimum order amount for "${code}" is ₹${minAmt}/-.`, statusCode: 400 };
+  }
+  let discount = coupon.discountType === 'flat'
+    ? Number(coupon.discountValue) || 0
+    : Math.round((subtotal * (Number(coupon.discountValue) || 0)) / 100);
+  const maxCap = Number(coupon.maxDiscount) || 0;
+  if (coupon.discountType !== 'flat' && maxCap > 0 && discount > maxCap) {
+    discount = maxCap;
+  }
+  discount = Math.max(0, Math.min(discount, subtotal));
+  return {
+    coupon,
+    discountAmount: discount,
+    finalTotal: Math.max(0, subtotal - discount),
+  };
 }
 
 function getSessionUser(db, req) {
@@ -64,16 +95,36 @@ app.get('/api/storefront', async (_req, res) => {
     if (!bookedSlotsByDate[b.date]) bookedSlotsByDate[b.date] = [];
     bookedSlotsByDate[b.date].push(b.timeSlot);
   }
+  const todayStr = new Date().toISOString().slice(0, 10);
   const { adminPin: _pin, adminEmail: _ae, ...publicSettings } = db.settings;
   res.json({
     settings: publicSettings,
     categories: [...db.categories].sort((a, b) => a.order - b.order),
     services: db.services.filter((s) => s.active !== false),
     products: db.products.filter((p) => p.active !== false),
+    offers: db.offers.filter((o) => o.active !== false && (!o.validUntil || o.validUntil >= todayStr)),
     schedule: {
       ...db.schedule,
       bookedSlotsByDate,
     },
+  });
+});
+
+// Public: Validate Coupon
+app.post('/api/coupons/validate', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const subtotal = Math.max(0, Number(req.body?.subtotal) || 0);
+  const result = computeCouponDiscount(db, req.body?.code, subtotal);
+  if (result.error) return res.status(result.statusCode).json({ error: result.error });
+  res.json({
+    valid: true,
+    coupon: {
+      code: result.coupon.code,
+      discountType: result.coupon.discountType,
+      discountValue: result.coupon.discountValue,
+    },
+    discountAmount: result.discountAmount,
+    finalTotal: result.finalTotal,
   });
 });
 
@@ -226,13 +277,13 @@ app.post('/api/bookings', async (req, res) => {
   res.status(201).json(booking);
 });
 
-function buildOrder(db, { source, userId, customerName, phone, email, address, items, paymentMethod, status }) {
+function buildOrder(db, { source, userId, customerName, phone, email, address, items, paymentMethod, status, couponCode }) {
   if (!Array.isArray(items) || items.length === 0) {
     return { error: 'Cart is empty.', statusCode: 400 };
   }
 
   const resolvedItems = [];
-  let total = 0;
+  let subtotal = 0;
 
   for (const item of items) {
     const qty = Number(item.qty);
@@ -253,12 +304,28 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, i
       qty,
       price: product.price,
     });
-    total += product.price * qty;
+    subtotal += product.price * qty;
   }
+
+  let appliedCouponCode = '';
+  let discountAmount = 0;
+  let matchedCoupon = null;
+  if (couponCode && String(couponCode).trim()) {
+    const check = computeCouponDiscount(db, couponCode, subtotal);
+    if (check.error) return { error: check.error, statusCode: check.statusCode };
+    appliedCouponCode = check.coupon.code;
+    discountAmount = check.discountAmount;
+    matchedCoupon = check.coupon;
+  }
+
+  const total = Math.max(0, subtotal - discountAmount);
 
   for (const line of resolvedItems) {
     const product = db.products.find((p) => p.id === line.productId);
     product.stock -= line.qty;
+  }
+  if (matchedCoupon) {
+    matchedCoupon.usageCount = (Number(matchedCoupon.usageCount) || 0) + 1;
   }
 
   const order = {
@@ -270,6 +337,9 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, i
     email: (email || '').trim(),
     address: (address || '').trim(),
     items: resolvedItems,
+    subtotal,
+    couponCode: appliedCouponCode,
+    discountAmount,
     total,
     paymentMethod: paymentMethod || (source === 'offline' ? 'Cash / UPI' : 'Cash on Delivery / UPI'),
     status: status || (source === 'offline' ? 'completed' : 'pending'),
@@ -287,7 +357,7 @@ app.post('/api/orders', async (req, res) => {
   if (!user) {
     return res.status(401).json({ error: 'Please log in or sign up before placing an order.' });
   }
-  const { customerName, phone, email, address, items, paymentMethod } = req.body || {};
+  const { customerName, phone, email, address, items, paymentMethod, couponCode } = req.body || {};
   if (!address?.trim()) {
     return res.status(400).json({ error: 'Delivery address is required.' });
   }
@@ -300,6 +370,7 @@ app.post('/api/orders', async (req, res) => {
     address,
     items,
     paymentMethod,
+    couponCode,
     status: 'pending',
   });
   if (result.error) return res.status(result.statusCode).json({ error: result.error });
@@ -349,7 +420,100 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
     bookings: req.db.bookings,
     schedule: req.db.schedule,
     messages: req.db.messages,
+    coupons: req.db.coupons,
+    offers: req.db.offers,
   });
+});
+
+// Admin Coupons CRUD
+app.post('/api/admin/coupons', requireAdmin, async (req, res) => {
+  const code = String(req.body?.code || '').trim().toUpperCase().replace(/\s+/g, '');
+  const discountType = req.body?.discountType === 'flat' ? 'flat' : 'percent';
+  const discountValue = Number(req.body?.discountValue);
+  if (!code || !Number.isFinite(discountValue) || discountValue <= 0) {
+    return res.status(400).json({ error: 'Valid coupon code and discount value are required.' });
+  }
+  if (req.db.coupons.some((c) => (c.code || '').toUpperCase() === code)) {
+    return res.status(409).json({ error: `Coupon code "${code}" already exists.` });
+  }
+  const coupon = {
+    id: generateId('cpn'),
+    code,
+    discountType,
+    discountValue,
+    minOrderAmount: Math.max(0, Number(req.body?.minOrderAmount) || 0),
+    maxDiscount: Math.max(0, Number(req.body?.maxDiscount) || 0),
+    expiryDate: String(req.body?.expiryDate || '').trim(),
+    active: req.body?.active !== false,
+    usageCount: 0,
+    createdAt: new Date().toISOString(),
+  };
+  req.db.coupons.unshift(coupon);
+  await writeDB(req.db);
+  res.status(201).json(coupon);
+});
+
+app.put('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
+  const coupon = req.db.coupons.find((c) => c.id === req.params.id);
+  if (!coupon) return res.status(404).json({ error: 'Coupon not found.' });
+  if (req.body.code !== undefined) coupon.code = String(req.body.code).trim().toUpperCase().replace(/\s+/g, '');
+  if (req.body.discountType !== undefined) coupon.discountType = req.body.discountType === 'flat' ? 'flat' : 'percent';
+  if (req.body.discountValue !== undefined) coupon.discountValue = Math.max(0, Number(req.body.discountValue));
+  if (req.body.minOrderAmount !== undefined) coupon.minOrderAmount = Math.max(0, Number(req.body.minOrderAmount) || 0);
+  if (req.body.maxDiscount !== undefined) coupon.maxDiscount = Math.max(0, Number(req.body.maxDiscount) || 0);
+  if (req.body.expiryDate !== undefined) coupon.expiryDate = String(req.body.expiryDate || '').trim();
+  if (req.body.active !== undefined) coupon.active = Boolean(req.body.active);
+  await writeDB(req.db);
+  res.json(coupon);
+});
+
+app.delete('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
+  const idx = req.db.coupons.findIndex((c) => c.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Coupon not found.' });
+  req.db.coupons.splice(idx, 1);
+  await writeDB(req.db);
+  res.json({ ok: true });
+});
+
+// Admin Special Offers CRUD
+app.post('/api/admin/offers', requireAdmin, async (req, res) => {
+  const title = String(req.body?.title || '').trim();
+  if (!title) return res.status(400).json({ error: 'Offer title is required.' });
+  const offer = {
+    id: generateId('ofr'),
+    title,
+    description: String(req.body?.description || '').trim(),
+    badge: String(req.body?.badge || 'Special Offer').trim(),
+    discountText: String(req.body?.discountText || '').trim(),
+    couponCode: String(req.body?.couponCode || '').trim().toUpperCase(),
+    targetLink: String(req.body?.targetLink || '/shop').trim(),
+    validUntil: String(req.body?.validUntil || '').trim(),
+    active: req.body?.active !== false,
+    createdAt: new Date().toISOString(),
+  };
+  req.db.offers.unshift(offer);
+  await writeDB(req.db);
+  res.status(201).json(offer);
+});
+
+app.put('/api/admin/offers/:id', requireAdmin, async (req, res) => {
+  const offer = req.db.offers.find((o) => o.id === req.params.id);
+  if (!offer) return res.status(404).json({ error: 'Offer not found.' });
+  for (const f of ['title', 'description', 'badge', 'discountText', 'targetLink', 'validUntil']) {
+    if (req.body[f] !== undefined) offer[f] = String(req.body[f] || '').trim();
+  }
+  if (req.body.couponCode !== undefined) offer.couponCode = String(req.body.couponCode || '').trim().toUpperCase();
+  if (req.body.active !== undefined) offer.active = Boolean(req.body.active);
+  await writeDB(req.db);
+  res.json(offer);
+});
+
+app.delete('/api/admin/offers/:id', requireAdmin, async (req, res) => {
+  const idx = req.db.offers.findIndex((o) => o.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Offer not found.' });
+  req.db.offers.splice(idx, 1);
+  await writeDB(req.db);
+  res.json({ ok: true });
 });
 
 // Inventory CRUD (with full product fields & image support)

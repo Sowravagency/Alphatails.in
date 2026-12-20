@@ -1,7 +1,7 @@
 import "../styles/cart.css";
 import { useState, useEffect } from 'react';
 import { X, Plus, Minus, Trash2, CheckCircle2, PawPrint } from 'lucide-react';
-import { createOrder, formatINR } from '../api.js';
+import { createOrder, validateCoupon, formatINR } from '../api.js';
 
 export default function CartDrawer({
   open,
@@ -25,6 +25,10 @@ export default function CartDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -39,7 +43,27 @@ export default function CartDrawer({
 
   if (!open) return null;
 
-  const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const discountAmount = appliedCoupon ? Math.min(subtotal, appliedCoupon.discountAmount || 0) : 0;
+  const total = Math.max(0, subtotal - discountAmount);
+
+  async function handleApplyCoupon() {
+    setCouponError('');
+    if (!couponInput.trim()) {
+      setCouponError('Enter a coupon code.');
+      return;
+    }
+    setApplyingCoupon(true);
+    try {
+      const res = await validateCoupon(couponInput.trim(), subtotal);
+      setAppliedCoupon(res);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(err.message);
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
 
   async function handleCheckout(e) {
     e.preventDefault();
@@ -59,11 +83,14 @@ export default function CartDrawer({
       const order = await createOrder(
         {
           ...form,
+          couponCode: appliedCoupon?.coupon?.code || '',
           items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
         },
         authToken
       );
       setPlacedOrder(order);
+      setAppliedCoupon(null);
+      setCouponInput('');
       onClear();
       onOrderSuccess();
     } catch (err) {
@@ -76,6 +103,7 @@ export default function CartDrawer({
   function handleClose() {
     setPlacedOrder(null);
     setError('');
+    setCouponError('');
     onClose();
   }
 
@@ -157,19 +185,75 @@ export default function CartDrawer({
               ))}
             </div>
 
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: 6 }}>
+                Have a Coupon Code?
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="input"
+                  placeholder="Enter code (e.g. WELCOME10)"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  disabled={Boolean(appliedCoupon)}
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput('');
+                      setCouponError('');
+                    }}
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleApplyCoupon}
+                    disabled={applyingCoupon}
+                  >
+                    {applyingCoupon ? '...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+              {couponError && <div style={{ color: 'var(--danger)', fontSize: '0.8rem', marginTop: 6 }}>{couponError}</div>}
+              {appliedCoupon && (
+                <div style={{ color: 'var(--brand)', fontSize: '0.82rem', fontWeight: 700, marginTop: 6 }}>
+                  Coupon "{appliedCoupon.coupon.code}" applied — you save {formatINR(discountAmount)}!
+                </div>
+              )}
+            </div>
+
             <div
               style={{
                 background: 'var(--brand-light)',
                 padding: 14,
                 borderRadius: 12,
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
+                display: 'grid',
+                gap: 6,
                 marginBottom: 18,
               }}
             >
-              <strong>Total Amount</strong>
-              <span className="price-tag">{formatINR(total)}</span>
+              {discountAmount > 0 && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
+                    <span>Subtotal</span>
+                    <span>{formatINR(subtotal)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: 'var(--brand)', fontWeight: 700 }}>
+                    <span>Discount ({appliedCoupon?.coupon?.code})</span>
+                    <span>- {formatINR(discountAmount)}</span>
+                  </div>
+                </>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong>Total Amount</strong>
+                <span className="price-tag">{formatINR(total)}</span>
+              </div>
             </div>
 
             {error && <div className="alert alert-error">{error}</div>}

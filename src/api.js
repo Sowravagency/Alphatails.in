@@ -71,6 +71,13 @@ export function sendContactMessage(payload) {
   });
 }
 
+export function validateCoupon(code, subtotal) {
+  return apiRequest('/api/coupons/validate', {
+    method: 'POST',
+    body: JSON.stringify({ code, subtotal }),
+  });
+}
+
 export function adminRequest(pin, url, options = {}) {
   return apiRequest(url, {
     ...options,

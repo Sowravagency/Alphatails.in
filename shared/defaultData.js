@@ -253,6 +253,8 @@ export const DEFAULT_DATA = {
   orders: [],
   bookings: [],
   messages: [],
+  coupons: [],
+  offers: [],
 };
 
 export function generateId(prefix) {

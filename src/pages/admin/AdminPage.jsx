@@ -5,7 +5,8 @@ import {
   LayoutDashboard, LogOut, Calendar, ShoppingBag, Package,
   Store, Scissors, Clock, Plus, Trash2, Lock, Unlock,
   ArrowLeft, Image as ImageIcon, MessageSquare, Menu, X,
-  Search, Download, Upload, FileSpreadsheet, AlertTriangle, Minus, RefreshCw
+  Search, Download, Upload, FileSpreadsheet, AlertTriangle, Minus, RefreshCw,
+  Tag, Sparkles
 } from 'lucide-react';
 import { adminRequest, formatINR } from '../../api.js';
 import AlphaTailsLogo from '../../components/AlphaTailsLogo.jsx';
@@ -94,6 +95,8 @@ const TAB_TITLES = {
   pos: 'Offline Store Sales (POS)',
   services: 'Categories, Services & Prices',
   slots: 'Time Slots & Day Blocking',
+  coupons: 'Coupons & Discount Codes',
+  offers: 'Special Offers & Promotions',
   media: 'Site Media & Offer Banner',
   messages: 'Customer Messages',
 };
@@ -155,6 +158,33 @@ export default function AdminPage({ onStorefrontRefresh }) {
   // Slots & Blocking
   const [newSlotLabel, setNewSlotLabel] = useState('');
   const [manageDate, setManageDate] = useState(todayISO());
+
+  // Coupons state
+  const emptyCouponForm = {
+    code: '',
+    discountType: 'percent',
+    discountValue: '',
+    minOrderAmount: '',
+    maxDiscount: '',
+    expiryDate: '',
+    active: true,
+  };
+  const [couponForm, setCouponForm] = useState(emptyCouponForm);
+  const [editingCoupon, setEditingCoupon] = useState(null);
+
+  // Special Offers state
+  const emptyOfferForm = {
+    title: '',
+    description: '',
+    badge: 'Special Offer',
+    discountText: '',
+    couponCode: '',
+    targetLink: '/shop',
+    validUntil: '',
+    active: true,
+  };
+  const [offerForm, setOfferForm] = useState(emptyOfferForm);
+  const [editingOffer, setEditingOffer] = useState(null);
 
   // Site Media & Offer Banner
   const [siteImagesForm, setSiteImagesForm] = useState({
@@ -303,6 +333,8 @@ export default function AdminPage({ onStorefrontRefresh }) {
   const categories = data?.categories || [];
   const services = data?.services || [];
   const messages = data?.messages || [];
+  const coupons = data?.coupons || [];
+  const offers = data?.offers || [];
   const schedule = data?.schedule || { timeSlots: [], blockedDates: [], blockedSlots: {} };
 
   const today = todayISO();
@@ -408,6 +440,8 @@ export default function AdminPage({ onStorefrontRefresh }) {
     { id: 'pos', label: 'Offline Store POS', icon: Store },
     { id: 'services', label: 'Services & Prices', icon: Scissors },
     { id: 'slots', label: 'Slots & Blocking', icon: Clock },
+    { id: 'coupons', label: 'Coupons', icon: Tag, count: coupons.filter((c) => c.active !== false).length },
+    { id: 'offers', label: 'Special Offers', icon: Sparkles, count: offers.filter((o) => o.active !== false).length },
     { id: 'media', label: 'Site Media & Banner', icon: ImageIcon },
     { id: 'messages', label: 'Customer Messages', icon: MessageSquare, count: messages.length },
   ];
@@ -1636,6 +1670,340 @@ export default function AdminPage({ onStorefrontRefresh }) {
                   );
                 })()}
               </div>
+            </div>
+          )}
+
+          {/* TAB: COUPONS */}
+          {tab === 'coupons' && (
+            <div style={{ display: 'grid', gap: 22 }}>
+              <div className="card">
+                <h3 style={{ marginBottom: 14 }}>{editingCoupon ? `Edit Coupon: ${editingCoupon.code}` : 'Create New Coupon Code'}</h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (editingCoupon) {
+                      runAndReload(
+                        () => adminRequest(pin, `/api/admin/coupons/${editingCoupon.id}`, {
+                          method: 'PUT',
+                          body: JSON.stringify(editingCoupon),
+                        }),
+                        `Coupon "${editingCoupon.code}" updated!`
+                      ).then(() => setEditingCoupon(null));
+                    } else {
+                      runAndReload(
+                        () => adminRequest(pin, '/api/admin/coupons', {
+                          method: 'POST',
+                          body: JSON.stringify(couponForm),
+                        }),
+                        `Coupon "${couponForm.code.toUpperCase()}" created!`
+                      ).then(() => setCouponForm(emptyCouponForm));
+                    }
+                  }}
+                >
+                  {(() => {
+                    const form = editingCoupon || couponForm;
+                    const setField = (k, v) =>
+                      editingCoupon
+                        ? setEditingCoupon((prev) => ({ ...prev, [k]: v }))
+                        : setCouponForm((prev) => ({ ...prev, [k]: v }));
+                    return (
+                      <div className="grid-3" style={{ gap: 12 }}>
+                        <div className="form-group">
+                          <label>Coupon Code *</label>
+                          <input
+                            className="input"
+                            required
+                            placeholder="e.g. WELCOME10"
+                            value={form.code}
+                            onChange={(e) => setField('code', e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Discount Type</label>
+                          <select className="select" value={form.discountType} onChange={(e) => setField('discountType', e.target.value)}>
+                            <option value="percent">Percentage (%)</option>
+                            <option value="flat">Flat Amount (₹)</option>
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>{form.discountType === 'flat' ? 'Discount Amount (₹) *' : 'Discount Percent (%) *'}</label>
+                          <input
+                            type="number"
+                            className="input"
+                            required
+                            min="1"
+                            max={form.discountType === 'percent' ? 100 : undefined}
+                            value={form.discountValue}
+                            onChange={(e) => setField('discountValue', e.target.value)}
+                            placeholder={form.discountType === 'flat' ? 'e.g. 150' : 'e.g. 10'}
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Min Order Amount (₹)</label>
+                          <input
+                            type="number"
+                            className="input"
+                            min="0"
+                            value={form.minOrderAmount}
+                            onChange={(e) => setField('minOrderAmount', e.target.value)}
+                            placeholder="0 for no minimum"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Max Discount Cap (₹, for %)</label>
+                          <input
+                            type="number"
+                            className="input"
+                            min="0"
+                            value={form.maxDiscount}
+                            onChange={(e) => setField('maxDiscount', e.target.value)}
+                            placeholder="0 for no cap"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Expiry Date (optional)</label>
+                          <input
+                            type="date"
+                            className="input"
+                            value={form.expiryDate}
+                            onChange={(e) => setField('expiryDate', e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label className="toggle-pill" style={{ marginBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={(editingCoupon || couponForm).active !== false}
+                        onChange={(e) =>
+                          editingCoupon
+                            ? setEditingCoupon((prev) => ({ ...prev, active: e.target.checked }))
+                            : setCouponForm((prev) => ({ ...prev, active: e.target.checked }))
+                        }
+                      />
+                      <span>{(editingCoupon || couponForm).active !== false ? 'Active: ON' : 'Active: OFF'}</span>
+                    </label>
+                    <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                      <Plus size={15} /> {editingCoupon ? 'Save Coupon' : 'Create Coupon'}
+                    </button>
+                    {editingCoupon && (
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingCoupon(null)}>Cancel</button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Discount</th>
+                      <th>Min Order / Cap</th>
+                      <th>Expiry & Usage</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {coupons.length === 0 ? (
+                      <tr><td colSpan={6} className="muted">No coupons created yet.</td></tr>
+                    ) : coupons.map((c) => (
+                      <tr key={c.id}>
+                        <td><strong style={{ letterSpacing: '0.04em', color: '#123b36' }}>{c.code}</strong></td>
+                        <td>
+                          {c.discountType === 'flat'
+                            ? `${formatINR(c.discountValue)} off`
+                            : `${c.discountValue}% off`}
+                        </td>
+                        <td>
+                          <div style={{ fontSize: '0.84rem' }}>Min: {c.minOrderAmount ? formatINR(c.minOrderAmount) : 'None'}</div>
+                          {c.discountType === 'percent' && c.maxDiscount > 0 && (
+                            <div className="muted" style={{ fontSize: '0.78rem' }}>Cap: {formatINR(c.maxDiscount)}</div>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ fontSize: '0.84rem' }}>{c.expiryDate || 'No expiry'}</div>
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>Used {c.usageCount || 0} time(s)</div>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`badge ${c.active !== false ? 'badge-completed' : 'badge-cancelled'}`}
+                            style={{ border: 'none', cursor: 'pointer' }}
+                            onClick={() =>
+                              runAndReload(
+                                () => adminRequest(pin, `/api/admin/coupons/${c.id}`, {
+                                  method: 'PUT',
+                                  body: JSON.stringify({ active: c.active === false }),
+                                }),
+                                `Coupon "${c.code}" ${c.active === false ? 'activated' : 'disabled'}.`
+                              )
+                            }
+                          >
+                            {c.active !== false ? 'Active' : 'Inactive'}
+                          </button>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingCoupon(c)}>Edit</button>
+                            <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/coupons/${c.id}`, { method: 'DELETE' }), `Coupon "${c.code}" deleted.`)}>
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: SPECIAL OFFERS */}
+          {tab === 'offers' && (
+            <div style={{ display: 'grid', gap: 22 }}>
+              <div className="card">
+                <h3 style={{ marginBottom: 14 }}>{editingOffer ? `Edit Offer: ${editingOffer.title}` : 'Create Special Offer'}</h3>
+                <p className="muted" style={{ fontSize: '0.86rem', marginBottom: 14 }}>
+                  Active offers automatically appear in the Special Offers section on the Home page.
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (editingOffer) {
+                      runAndReload(
+                        () => adminRequest(pin, `/api/admin/offers/${editingOffer.id}`, {
+                          method: 'PUT',
+                          body: JSON.stringify(editingOffer),
+                        }),
+                        'Special offer updated!'
+                      ).then(() => setEditingOffer(null));
+                    } else {
+                      runAndReload(
+                        () => adminRequest(pin, '/api/admin/offers', {
+                          method: 'POST',
+                          body: JSON.stringify(offerForm),
+                        }),
+                        'Special offer published!'
+                      ).then(() => setOfferForm(emptyOfferForm));
+                    }
+                  }}
+                >
+                  {(() => {
+                    const form = editingOffer || offerForm;
+                    const setField = (k, v) =>
+                      editingOffer
+                        ? setEditingOffer((prev) => ({ ...prev, [k]: v }))
+                        : setOfferForm((prev) => ({ ...prev, [k]: v }));
+                    return (
+                      <div className="grid-3" style={{ gap: 12 }}>
+                        <div className="form-group">
+                          <label>Offer Title *</label>
+                          <input className="input" required placeholder="e.g. Weekend Grooming Fest" value={form.title} onChange={(e) => setField('title', e.target.value)} />
+                        </div>
+                        <div className="form-group">
+                          <label>Discount Label</label>
+                          <input className="input" placeholder="e.g. 20% OFF / ₹300 OFF" value={form.discountText} onChange={(e) => setField('discountText', e.target.value)} />
+                        </div>
+                        <div className="form-group">
+                          <label>Badge</label>
+                          <input className="input" placeholder="e.g. Limited Time, Hot Deal" value={form.badge} onChange={(e) => setField('badge', e.target.value)} />
+                        </div>
+                        <div className="form-group">
+                          <label>Link Coupon Code (optional)</label>
+                          <input className="input" list="coupon-code-list" placeholder="e.g. WELCOME10" value={form.couponCode} onChange={(e) => setField('couponCode', e.target.value.toUpperCase())} />
+                          <datalist id="coupon-code-list">
+                            {coupons.map((c) => <option key={c.id} value={c.code} />)}
+                          </datalist>
+                        </div>
+                        <div className="form-group">
+                          <label>Button Redirect Page</label>
+                          <select className="select" value={form.targetLink} onChange={(e) => setField('targetLink', e.target.value)}>
+                            <option value="/shop">Shop Page</option>
+                            <option value="/appointment">Services / Appointments</option>
+                            <option value="/consultation">Doctor Consultation</option>
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Valid Until (optional)</label>
+                          <input type="date" className="input" value={form.validUntil} onChange={(e) => setField('validUntil', e.target.value)} />
+                        </div>
+                        <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                          <label>Short Description</label>
+                          <input className="input" placeholder="e.g. Save on all dog kibble & grooming essentials this weekend." value={form.description} onChange={(e) => setField('description', e.target.value)} />
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label className="toggle-pill" style={{ marginBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={(editingOffer || offerForm).active !== false}
+                        onChange={(e) =>
+                          editingOffer
+                            ? setEditingOffer((prev) => ({ ...prev, active: e.target.checked }))
+                            : setOfferForm((prev) => ({ ...prev, active: e.target.checked }))
+                        }
+                      />
+                      <span>{(editingOffer || offerForm).active !== false ? 'Offer: ON' : 'Offer: OFF'}</span>
+                    </label>
+                    <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                      <Plus size={15} /> {editingOffer ? 'Save Offer' : 'Publish Offer'}
+                    </button>
+                    {editingOffer && (
+                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingOffer(null)}>Cancel</button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              {offers.length === 0 ? (
+                <div className="card"><p className="muted">No special offers created yet.</p></div>
+              ) : (
+                <div className="grid-3" style={{ gap: 14 }}>
+                  {offers.map((o) => (
+                    <div key={o.id} className="card" style={{ gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span className="badge badge-teal">{o.badge || 'Special Offer'}</span>
+                        <button
+                          type="button"
+                          className={`badge ${o.active !== false ? 'badge-completed' : 'badge-cancelled'}`}
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          onClick={() =>
+                            runAndReload(
+                              () => adminRequest(pin, `/api/admin/offers/${o.id}`, {
+                                method: 'PUT',
+                                body: JSON.stringify({ active: o.active === false }),
+                              }),
+                              `Offer "${o.title}" ${o.active === false ? 'turned ON' : 'turned OFF'}.`
+                            )
+                          }
+                        >
+                          {o.active !== false ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                      <h4>{o.title}</h4>
+                      {o.discountText && <strong style={{ color: '#00796B' }}>{o.discountText}</strong>}
+                      {o.description && <p className="muted" style={{ fontSize: '0.86rem' }}>{o.description}</p>}
+                      <div className="muted" style={{ fontSize: '0.78rem' }}>
+                        {o.couponCode ? `Code: ${o.couponCode} • ` : ''}
+                        Target: {o.targetLink || '/shop'}
+                        {o.validUntil ? ` • Until: ${o.validUntil}` : ''}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 6 }}>
+                        <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingOffer(o)}>Edit</button>
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/offers/${o.id}`, { method: 'DELETE' }), 'Offer deleted.')}>
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

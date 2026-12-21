@@ -1,8 +1,8 @@
 // AlphaTails Delivery Fee Configuration (single source of truth)
-// Update STORE_COORDS to your exact shop latitude & longitude from Google Maps.
+// Origin: 18-2-268/12, Abbanna Colony Rd, opp. sonovision, Korlagunta, Tirupati, Andhra Pradesh 517501
 export const STORE_COORDS = {
-  lat: 12.9716,
-  lng: 77.5946,
+  lat: 13.6369875,
+  lng: 79.425304,
 };
 
 export function haversineDistanceKm(lat1, lng1, lat2, lng2) {

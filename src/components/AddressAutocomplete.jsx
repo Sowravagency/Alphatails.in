@@ -84,7 +84,7 @@ async function searchNominatim(query) {
   }));
 }
 
-export default function AddressAutocomplete({ value, onChange, required = true }) {
+export default function AddressAutocomplete({ value, onChange, onCoordsChange, required = true }) {
   const [suggestions, setSuggestions] = useState([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -184,9 +184,25 @@ export default function AddressAutocomplete({ value, onChange, required = true }
     lastSelectedRef.current = item.label;
     onChange(item.label);
     if (item.lat && item.lon) {
-      setSelectedCoords({ lat: Number(item.lat), lon: Number(item.lon) });
+      const next = { lat: Number(item.lat), lon: Number(item.lon) };
+      setSelectedCoords(next);
+      if (onCoordsChange) onCoordsChange({ lat: next.lat, lng: next.lon });
+    } else if (googleReady && window.google?.maps?.Geocoder) {
+      const geocoder = new window.google.maps.Geocoder();
+      geocoder.geocode({ address: item.label }, (results, status) => {
+        if (status === 'OK' && results?.[0]?.geometry?.location) {
+          const lat = results[0].geometry.location.lat();
+          const lng = results[0].geometry.location.lng();
+          setSelectedCoords({ lat, lon: lng });
+          if (onCoordsChange) onCoordsChange({ lat, lng });
+        } else {
+          setSelectedCoords(null);
+          if (onCoordsChange) onCoordsChange(null);
+        }
+      });
     } else {
       setSelectedCoords(null);
+      if (onCoordsChange) onCoordsChange(null);
     }
     setSuggestions([]);
     setNoResults(false);
@@ -202,6 +218,7 @@ export default function AddressAutocomplete({ value, onChange, required = true }
           const { latitude, longitude } = pos.coords;
           setUserCoords({ lat: latitude, lon: longitude });
           setSelectedCoords({ lat: latitude, lon: longitude });
+          if (onCoordsChange) onCoordsChange({ lat: latitude, lng: longitude });
           const res = await fetch(
             `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
           );
@@ -241,6 +258,7 @@ export default function AddressAutocomplete({ value, onChange, required = true }
               if (e.target.value !== lastSelectedRef.current) {
                 lastSelectedRef.current = '';
                 setSelectedCoords(null);
+                if (onCoordsChange) onCoordsChange(null);
               }
               onChange(e.target.value);
             }}

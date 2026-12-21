@@ -1,5 +1,6 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
 import { getActiveOfferForProduct } from '../../shared/offerPricing.js';
+import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
 import {
   ADMIN_EMAIL,
   hashPassword,
@@ -143,7 +144,7 @@ function getSessionUser(db, request) {
   return db.users.find((u) => u.id === userId) || null;
 }
 
-function buildOrder(db, { source, userId, customerName, phone, email, address, items, paymentMethod, status, couponCode }) {
+function buildOrder(db, { source, userId, customerName, phone, email, address, deliveryCoords, items, paymentMethod, status, couponCode }) {
   if (!Array.isArray(items) || items.length === 0) {
     return { error: 'Cart is empty.', statusCode: 400 };
   }
@@ -188,7 +189,11 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, i
     matchedCoupon = check.coupon;
   }
 
-  const total = Math.max(0, subtotal - discountAmount);
+  const deliveryInfo = source === 'offline'
+    ? { fee: 0, distanceKm: 0 }
+    : calculateDeliveryFee({ coords: deliveryCoords, paymentMethod });
+  const deliveryFee = deliveryInfo.fee || 0;
+  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
   for (const line of resolvedItems) {
     const product = db.products.find((p) => p.id === line.productId);
@@ -206,6 +211,9 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, i
     phone: (phone || '').trim(),
     email: (email || '').trim(),
     address: (address || '').trim(),
+    deliveryCoords: deliveryCoords || null,
+    deliveryDistanceKm: deliveryInfo.distanceKm,
+    deliveryFee,
     items: resolvedItems,
     subtotal,
     couponCode: appliedCouponCode,
@@ -425,7 +433,7 @@ export async function onRequest(context) {
       if (!user) {
         return jsonResponse({ error: 'Please log in or sign up before placing an order.' }, 401);
       }
-      const { customerName, phone, email, address, items, paymentMethod, couponCode } = body;
+      const { customerName, phone, email, address, deliveryCoords, items, paymentMethod, couponCode } = body;
       if (!address?.trim()) {
         return jsonResponse({ error: 'Delivery address is required.' }, 400);
       }
@@ -436,6 +444,7 @@ export async function onRequest(context) {
         phone: phone || user.phone,
         email: (email || user.email).toLowerCase(),
         address,
+        deliveryCoords,
         items,
         paymentMethod,
         couponCode,

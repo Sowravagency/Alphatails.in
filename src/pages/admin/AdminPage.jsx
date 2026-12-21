@@ -761,10 +761,12 @@ export default function AdminPage({ onStorefrontRefresh }) {
                     onClick={() =>
                       downloadCSV(
                         `alphatails-orders-${today}.csv`,
-                        ['OrderID', 'Source', 'Date', 'Customer', 'Phone', 'Items', 'Total', 'Payment', 'Status'],
+                        ['OrderID', 'Source', 'Date', 'Customer', 'Phone', 'Address', 'Items', 'Subtotal', 'Coupon', 'Discount', 'DeliveryFee', 'DistanceKm', 'Total', 'Payment', 'Status'],
                         filteredOrders.map((o) => [
-                          o.id, o.source, o.createdAt, o.customerName, o.phone,
+                          o.id, o.source, o.createdAt, o.customerName, o.phone, o.address || '',
                           o.items.map((i) => `${i.name} x${i.qty}`).join('; '),
+                          o.subtotal ?? o.total, o.couponCode || '', o.discountAmount || 0,
+                          o.deliveryFee || 0, o.deliveryDistanceKm ?? '',
                           o.total, o.paymentMethod, o.status,
                         ])
                       )
@@ -812,7 +814,16 @@ export default function AdminPage({ onStorefrontRefresh }) {
                             </div>
                           ))}
                         </td>
-                        <td><strong>{formatINR(o.total)}</strong></td>
+                        <td>
+                          <strong>{formatINR(o.total)}</strong>
+                          {(Number(o.discountAmount) > 0 || Number(o.deliveryFee) > 0) && (
+                            <div className="muted" style={{ fontSize: '0.75rem', marginTop: 2 }}>
+                              Sub: {formatINR(o.subtotal ?? o.total)}
+                              {Number(o.discountAmount) > 0 ? ` • Disc: -${formatINR(o.discountAmount)}` : ''}
+                              {Number(o.deliveryFee) > 0 ? ` • Del: +${formatINR(o.deliveryFee)}${o.deliveryDistanceKm != null ? ` (${o.deliveryDistanceKm} km)` : ''}` : ''}
+                            </div>
+                          )}
+                        </td>
                         <td>
                           <select
                             className="select"

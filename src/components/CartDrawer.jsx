@@ -2,6 +2,7 @@ import "../styles/cart.css";
 import { useState, useEffect } from 'react';
 import { X, Plus, Minus, Trash2, CheckCircle2, PawPrint } from 'lucide-react';
 import { createOrder, validateCoupon, formatINR } from '../api.js';
+import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
 import AddressAutocomplete from './AddressAutocomplete.jsx';
 
 export default function CartDrawer({
@@ -30,6 +31,7 @@ export default function CartDrawer({
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [deliveryCoords, setDeliveryCoords] = useState(null);
 
   useEffect(() => {
     if (user) {
@@ -44,9 +46,19 @@ export default function CartDrawer({
 
   if (!open) return null;
 
+  const originalSubtotal = cart.reduce(
+    (sum, item) => sum + Number(item.originalPrice || item.price) * item.qty,
+    0
+  );
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const offerSavings = Math.max(0, originalSubtotal - subtotal);
   const discountAmount = appliedCoupon ? Math.min(subtotal, appliedCoupon.discountAmount || 0) : 0;
-  const total = Math.max(0, subtotal - discountAmount);
+  const deliveryInfo = calculateDeliveryFee({
+    coords: deliveryCoords,
+    paymentMethod: form.paymentMethod,
+  });
+  const deliveryFee = deliveryInfo.ready ? deliveryInfo.fee : 0;
+  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
   async function handleApplyCoupon() {
     setCouponError('');
@@ -84,6 +96,7 @@ export default function CartDrawer({
       const order = await createOrder(
         {
           ...form,
+          deliveryCoords,
           couponCode: appliedCoupon?.coupon?.code || '',
           items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
         },
@@ -92,6 +105,7 @@ export default function CartDrawer({
       setPlacedOrder(order);
       setAppliedCoupon(null);
       setCouponInput('');
+      setDeliveryCoords(null);
       onClear();
       onOrderSuccess();
     } catch (err) {
@@ -125,7 +139,26 @@ export default function CartDrawer({
               <strong>Order Confirmed!</strong>
             </div>
             <p>Order ID: <strong>{placedOrder.id}</strong></p>
-            <p>Total: <strong>{formatINR(placedOrder.total)}</strong></p>
+            <div style={{ display: 'grid', gap: 4, fontSize: '0.88rem', margin: '10px 0', padding: '8px 0', borderTop: '1px solid rgba(0,0,0,0.1)', borderBottom: '1px solid rgba(0,0,0,0.1)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Subtotal</span>
+                <span>{formatINR(placedOrder.subtotal ?? placedOrder.total)}</span>
+              </div>
+              {Number(placedOrder.discountAmount) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--brand)' }}>
+                  <span>Coupon Discount ({placedOrder.couponCode})</span>
+                  <span>- {formatINR(placedOrder.discountAmount)}</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Delivery Fee{placedOrder.deliveryDistanceKm != null ? ` (${placedOrder.deliveryDistanceKm} km)` : ''}</span>
+                <span>{Number(placedOrder.deliveryFee) > 0 ? formatINR(placedOrder.deliveryFee) : 'FREE'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800 }}>
+                <span>Grand Total</span>
+                <span>{formatINR(placedOrder.total)}</span>
+              </div>
+            </div>
             <p style={{ marginTop: 8 }}>Thank you, {placedOrder.customerName}! We will process your order shortly.</p>
           </div>
         ) : cart.length === 0 ? (
@@ -229,34 +262,6 @@ export default function CartDrawer({
               )}
             </div>
 
-            <div
-              style={{
-                background: 'var(--brand-light)',
-                padding: 14,
-                borderRadius: 12,
-                display: 'grid',
-                gap: 6,
-                marginBottom: 18,
-              }}
-            >
-              {discountAmount > 0 && (
-                <>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-                    <span>Subtotal</span>
-                    <span>{formatINR(subtotal)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: 'var(--brand)', fontWeight: 700 }}>
-                    <span>Discount ({appliedCoupon?.coupon?.code})</span>
-                    <span>- {formatINR(discountAmount)}</span>
-                  </div>
-                </>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong>Total Amount</strong>
-                <span className="price-tag">{formatINR(total)}</span>
-              </div>
-            </div>
-
             {error && <div className="alert alert-error">{error}</div>}
 
             <form onSubmit={handleCheckout}>
@@ -282,10 +287,11 @@ export default function CartDrawer({
                 />
               </div>
               <div className="form-group">
-                <label>Delivery Address (Search & Select Location) *</label>
+                <label>Delivery Address (Search &amp; Select Location) *</label>
                 <AddressAutocomplete
                   value={form.address}
                   onChange={(val) => setForm({ ...form, address: val })}
+                  onCoordsChange={setDeliveryCoords}
                   required
                 />
               </div>
@@ -301,6 +307,57 @@ export default function CartDrawer({
                   <option>Store Pickup</option>
                 </select>
               </div>
+
+              {/* Detailed Price Breakdown */}
+              <div
+                style={{
+                  background: 'var(--brand-light)',
+                  border: '1px solid rgba(0,121,107,0.2)',
+                  padding: 14,
+                  borderRadius: 12,
+                  display: 'grid',
+                  gap: 8,
+                  marginBottom: 16,
+                }}
+              >
+                <strong style={{ fontSize: '0.9rem', color: 'var(--ink)', borderBottom: '1px solid rgba(2,48,71,0.1)', paddingBottom: 6 }}>
+                  Detailed Price Breakdown
+                </strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
+                  <span>Items Subtotal ({cart.reduce((s, i) => s + i.qty, 0)} item{cart.reduce((s, i) => s + i.qty, 0) === 1 ? '' : 's'})</span>
+                  <span>{formatINR(offerSavings > 0 ? originalSubtotal : subtotal)}</span>
+                </div>
+                {offerSavings > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: 'var(--brand)', fontWeight: 700 }}>
+                    <span>Special Offer Savings</span>
+                    <span>- {formatINR(offerSavings)}</span>
+                  </div>
+                )}
+                {discountAmount > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', color: 'var(--brand)', fontWeight: 700 }}>
+                    <span>Coupon Discount ({appliedCoupon?.coupon?.code})</span>
+                    <span>- {formatINR(discountAmount)}</span>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', gap: 10 }}>
+                  <span>
+                    Delivery Fee
+                    <span className="muted" style={{ display: 'block', fontSize: '0.75rem' }}>
+                      {deliveryInfo.label}
+                    </span>
+                  </span>
+                  <strong style={{ whiteSpace: 'nowrap', color: deliveryInfo.ready && deliveryFee === 0 ? 'var(--brand)' : 'var(--ink)' }}>
+                    {deliveryInfo.ready
+                      ? (deliveryFee === 0 ? 'FREE' : formatINR(deliveryFee))
+                      : '—'}
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed rgba(2,48,71,0.2)', paddingTop: 8, marginTop: 2 }}>
+                  <strong>Grand Total</strong>
+                  <span className="price-tag">{formatINR(total)}</span>
+                </div>
+              </div>
+
               <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
                 {submitting ? 'Placing Order...' : `Checkout & Place Order (${formatINR(total)})`}
               </button>

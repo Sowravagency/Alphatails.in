@@ -1,6 +1,7 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
 import { getActiveOfferForProduct } from '../../shared/offerPricing.js';
 import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
+import { hasSupabaseConfig, readSupabaseDB, writeSupabaseDB } from '../../shared/supabaseDb.js';
 import {
   ADMIN_EMAIL,
   hashPassword,
@@ -111,6 +112,10 @@ async function clearFailedLogin(env, ip) {
 }
 
 async function readKV(env) {
+  if (hasSupabaseConfig(env)) {
+    const db = await readSupabaseDB(env);
+    return ensureShape(db);
+  }
   if (!env.ALPHATAILS_KV) return ensureShape(structuredClone(DEFAULT_DATA));
   const raw = await env.ALPHATAILS_KV.get(KV_KEY, 'json');
   if (!raw) {
@@ -122,6 +127,10 @@ async function readKV(env) {
 }
 
 async function writeKV(env, data) {
+  if (hasSupabaseConfig(env)) {
+    await writeSupabaseDB(env, data);
+    return;
+  }
   if (!env.ALPHATAILS_KV) {
     throw new Error('ALPHATAILS_KV binding is not configured in Cloudflare Settings -> Bindings.');
   }

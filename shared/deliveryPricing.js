@@ -20,33 +20,82 @@ export function haversineDistanceKm(lat1, lng1, lat2, lng2) {
   return Math.round(R * c * 10) / 10; // 1 decimal place
 }
 
-export function calculateDeliveryFee({ coords, paymentMethod, storeCoords = STORE_COORDS }) {
+// Parse product weight strings like "500ml", "3kg", "150g", "1.5 kg" into kg.
+export function parseWeightToKg(weightStr) {
+  const raw = String(weightStr || '').trim().toLowerCase();
+  if (!raw) return 0.5;
+  const match = raw.match(/([\d.]+)\s*(kg|kgs|g|gm|gms|gram|grams|ml|l|ltr|litre)?/);
+  if (!match) return 0.5;
+  const val = Number(match[1]);
+  if (!Number.isFinite(val) || val <= 0) return 0.5;
+  const unit = match[2] || 'g';
+  if (unit === 'kg' || unit === 'kgs' || unit === 'l' || unit === 'ltr' || unit === 'litre') {
+    return val;
+  }
+  return val / 1000;
+}
+
+export function getTotalWeightKg(items = []) {
+  if (!Array.isArray(items) || items.length === 0) return 0.5;
+  let total = 0;
+  for (const item of items) {
+    const qty = Math.max(1, Number(item?.qty) || 1);
+    total += parseWeightToKg(item?.weight) * qty;
+  }
+  return Math.max(0.5, Math.round(total * 100) / 100);
+}
+
+export function calculateDeliveryFee({ coords, paymentMethod, items = [], storeCoords = STORE_COORDS }) {
   if (paymentMethod === 'Store Pickup') {
-    return { fee: 0, distanceKm: 0, label: 'Free (Store Pickup)', ready: true };
+    return { fee: 0, distanceKm: 0, mode: 'pickup', label: 'Free (Store Pickup)', ready: true };
   }
   if (!coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lng ?? coords.lon))) {
-    return { fee: 0, distanceKm: null, label: 'Select location to calculate', ready: false };
+    return { fee: 0, distanceKm: null, mode: 'pending', label: 'Select location to calculate', ready: false };
   }
+
   const lat = Number(coords.lat);
   const lng = Number(coords.lng ?? coords.lon);
   const distanceKm = haversineDistanceKm(storeCoords.lat, storeCoords.lng, lat, lng);
 
-  let fee = 0;
-  if (distanceKm <= 2) {
-    fee = 30;
-  } else if (distanceKm <= 5) {
-    fee = 50;
-  } else if (distanceKm <= 10) {
-    fee = 80;
-  } else {
-    const extraKm = Math.ceil(distanceKm - 10);
-    fee = 80 + extraKm * 10;
+  // 1) Local Hyperlocal (0 - 25 km): Rapido Bike Taxi model
+  //    Base ₹25 (first 2 km) + ₹6/km up to 25 km
+  if (distanceKm <= 25) {
+    const extraKm = Math.max(0, Math.ceil(distanceKm - 2));
+    const fee = 25 + extraKm * 6;
+    return {
+      fee,
+      distanceKm,
+      mode: 'bike',
+      label: `${distanceKm} km • Bike Delivery (Rapido rate)`,
+      ready: true,
+    };
   }
 
+  // 2) Extended Nearby Zone (25 - 50 km): Local Express
+  //    ₹163 (25 km fare) + ₹3/km up to 50 km (max ₹238)
+  if (distanceKm <= 50) {
+    const extraKm = Math.ceil(distanceKm - 25);
+    const fee = 163 + extraKm * 3;
+    return {
+      fee,
+      distanceKm,
+      mode: 'express',
+      label: `${distanceKm} km • Local Express Delivery`,
+      ready: true,
+    };
+  }
+
+  // 3) Outstation Courier (> 50 km): DTDC / Delhivery / Professional Courier model
+  //    Weight-based: ₹60 for first 0.5 kg + ₹30 per additional 0.5 kg
+  const totalWeightKg = getTotalWeightKg(items);
+  const slabs = Math.max(1, Math.ceil(totalWeightKg / 0.5));
+  const fee = 60 + (slabs - 1) * 30;
   return {
     fee,
     distanceKm,
-    label: `${distanceKm} km from store`,
+    weightKg: totalWeightKg,
+    mode: 'courier',
+    label: `${distanceKm} km • Courier (DTDC / Delhivery • ${totalWeightKg} kg)`,
     ready: true,
   };
 }

@@ -56,6 +56,7 @@ export default function CartDrawer({
   const deliveryInfo = calculateDeliveryFee({
     coords: deliveryCoords,
     paymentMethod: form.paymentMethod,
+    items: cart,
   });
   const deliveryFee = deliveryInfo.ready ? deliveryInfo.fee : 0;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);

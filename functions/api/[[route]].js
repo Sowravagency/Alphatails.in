@@ -170,6 +170,7 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, d
       productId: product.id,
       sku: product.sku,
       name: product.name,
+      weight: product.weight || '',
       qty,
       originalPrice: product.price,
       price: unitPrice,
@@ -190,8 +191,8 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, d
   }
 
   const deliveryInfo = source === 'offline'
-    ? { fee: 0, distanceKm: 0 }
-    : calculateDeliveryFee({ coords: deliveryCoords, paymentMethod });
+    ? { fee: 0, distanceKm: 0, mode: 'offline' }
+    : calculateDeliveryFee({ coords: deliveryCoords, paymentMethod, items: resolvedItems });
   const deliveryFee = deliveryInfo.fee || 0;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 

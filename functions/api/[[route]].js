@@ -26,6 +26,7 @@ const memoryAttempts = new Map();
 const SECURITY_HEADERS = {
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store, no-cache, must-revalidate',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -1036,6 +1037,13 @@ export async function onRequest(context) {
 
     return jsonResponse({ error: 'Not found' }, 404);
   } catch (err) {
-    return jsonResponse({ error: err.message || 'Server error' }, 500);
+    console.error('[AlphaTails API Error]', err);
+    const msg = String(err?.message || '');
+    // Preserve friendly config errors for admin setup; hide raw internal DB details
+    const isSafeConfigMsg = msg.includes('ALPHATAILS_KV binding is not configured');
+    return jsonResponse(
+      { error: isSafeConfigMsg ? msg : 'Internal server error. Please try again.' },
+      500
+    );
   }
 }

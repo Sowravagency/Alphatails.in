@@ -512,7 +512,16 @@ export default function AdminPage({ onStorefrontRefresh }) {
             </button>
             <div>
               <h1>{TAB_TITLES[tab]}</h1>
-              <span className="admin-topbar-sub">Today: {today} • Live Cloudflare Sync</span>
+              <span className="admin-topbar-sub">
+                Today: {today} • DB:{' '}
+                <strong>
+                  {data?.dbEngine === 'supabase'
+                    ? 'Supabase PostgreSQL'
+                    : data?.dbEngine === 'kv'
+                      ? 'Cloudflare KV'
+                      : 'Local Default'}
+                </strong>
+              </span>
             </div>
           </div>
           <button

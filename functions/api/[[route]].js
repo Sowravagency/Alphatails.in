@@ -1,7 +1,14 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
 import { getActiveOfferForProduct } from '../../shared/offerPricing.js';
 import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
-import { hasSupabaseConfig, readSupabaseDB, writeSupabaseDB } from '../../shared/supabaseDb.js';
+import {
+  hasSupabaseConfig,
+  readSupabaseDB,
+  writeSupabaseDB,
+  getRateLimit,
+  setRateLimit,
+  deleteRateLimit,
+} from '../../shared/supabaseDb.js';
 import {
   ADMIN_EMAIL,
   hashPassword,
@@ -78,9 +85,11 @@ function computeCouponDiscount(db, rawCode, subtotal) {
 async function checkLoginRateLimit(env, ip) {
   const key = `ratelimit_login:${ip}`;
   const now = Date.now();
-  const record = env.ALPHATAILS_KV
-    ? await env.ALPHATAILS_KV.get(key, 'json')
-    : memoryAttempts.get(key);
+  const record = hasSupabaseConfig(env)
+    ? await getRateLimit(env, key).catch(() => memoryAttempts.get(key))
+    : env.ALPHATAILS_KV
+      ? await env.ALPHATAILS_KV.get(key, 'json')
+      : memoryAttempts.get(key);
   if (record && now - record.firstAt < LOGIN_WINDOW_MS && record.count >= LOGIN_ATTEMPT_LIMIT) {
     return false;
   }
@@ -90,15 +99,19 @@ async function checkLoginRateLimit(env, ip) {
 async function recordFailedLogin(env, ip) {
   const key = `ratelimit_login:${ip}`;
   const now = Date.now();
-  let record = env.ALPHATAILS_KV
-    ? await env.ALPHATAILS_KV.get(key, 'json')
-    : memoryAttempts.get(key);
+  let record = hasSupabaseConfig(env)
+    ? await getRateLimit(env, key).catch(() => memoryAttempts.get(key))
+    : env.ALPHATAILS_KV
+      ? await env.ALPHATAILS_KV.get(key, 'json')
+      : memoryAttempts.get(key);
   if (!record || now - record.firstAt >= LOGIN_WINDOW_MS) {
     record = { count: 1, firstAt: now };
   } else {
     record.count += 1;
   }
-  if (env.ALPHATAILS_KV) {
+  if (hasSupabaseConfig(env)) {
+    await setRateLimit(env, key, record).catch(() => memoryAttempts.set(key, record));
+  } else if (env.ALPHATAILS_KV) {
     await env.ALPHATAILS_KV.put(key, JSON.stringify(record), { expirationTtl: 900 });
   } else {
     memoryAttempts.set(key, record);
@@ -107,7 +120,8 @@ async function recordFailedLogin(env, ip) {
 
 async function clearFailedLogin(env, ip) {
   const key = `ratelimit_login:${ip}`;
-  if (env.ALPHATAILS_KV) await env.ALPHATAILS_KV.delete(key);
+  if (hasSupabaseConfig(env)) await deleteRateLimit(env, key).catch(() => {});
+  else if (env.ALPHATAILS_KV) await env.ALPHATAILS_KV.delete(key);
   else memoryAttempts.delete(key);
 }
 
@@ -508,6 +522,7 @@ export async function onRequest(context) {
       if (method === 'GET' && route === '/admin/overview') {
         const { adminPin: _pin, ...publicSettings } = db.settings;
         return jsonResponse({
+          dbEngine: hasSupabaseConfig(env) ? 'supabase' : (env.ALPHATAILS_KV ? 'kv' : 'default'),
           settings: publicSettings,
           categories: [...db.categories].sort((a, b) => a.order - b.order),
           services: db.services,

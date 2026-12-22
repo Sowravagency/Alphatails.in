@@ -224,6 +224,25 @@ export async function readSupabaseDB(env) {
   };
 }
 
+export async function getRateLimit(env, key) {
+  const rows = await sbFetch(env, `rate_limits?key=eq.${encodeURIComponent(key)}&limit=1`);
+  if (!rows?.[0]) return null;
+  return { count: Number(rows[0].count) || 0, firstAt: Number(rows[0].first_at) || 0 };
+}
+
+export async function setRateLimit(env, key, record) {
+  await upsertTable(
+    env,
+    'rate_limits',
+    [{ key, count: Number(record.count) || 1, first_at: Number(record.firstAt) || Date.now() }],
+    'key'
+  );
+}
+
+export async function deleteRateLimit(env, key) {
+  await sbFetch(env, `rate_limits?key=eq.${encodeURIComponent(key)}`, { method: 'DELETE' });
+}
+
 export async function writeSupabaseDB(env, db) {
   const settingsRow = [{
     id: 'default',
@@ -400,9 +419,9 @@ export async function writeSupabaseDB(env, db) {
     upsertTable(env, 'sessions', sessionRows, 'token'),
   ]);
 
-  // Remove deleted rows cleanly
+  // Remove deleted child rows before parent rows to respect FK constraints
+  await deleteMissing(env, 'services', 'id', serviceRows.map((r) => r.id));
   await Promise.all([
-    deleteMissing(env, 'services', 'id', serviceRows.map((r) => r.id)),
     deleteMissing(env, 'categories', 'id', categoryRows.map((r) => r.id)),
     deleteMissing(env, 'products', 'id', productRows.map((r) => r.id)),
     deleteMissing(env, 'coupons', 'id', couponRows.map((r) => r.id)),

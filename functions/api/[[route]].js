@@ -268,7 +268,7 @@ export async function onRequest(context) {
       : {};
 
     // Public: Storefront
-    if (method === 'GET' && route === '/storefront') {
+    if ((method === 'GET' || method === 'HEAD') && route === '/storefront') {
       const bookedSlotsByDate = {};
       for (const b of db.bookings) {
         if (b.status === 'cancelled') continue;

@@ -281,6 +281,8 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION public.handle_category_view_sync() FROM PUBLIC, anon, authenticated;
+
 CREATE TRIGGER trg_sync_category_view
 AFTER INSERT OR UPDATE OR DELETE ON public.categories
 FOR EACH ROW

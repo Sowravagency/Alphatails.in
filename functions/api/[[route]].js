@@ -25,6 +25,7 @@ const memoryAttempts = new Map();
 
 const SECURITY_HEADERS = {
   'Content-Type': 'application/json',
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',

@@ -18,7 +18,7 @@ export async function apiRequest(url, options = {}) {
 }
 
 export function fetchStorefront() {
-  return apiRequest('/api/storefront');
+  return apiRequest('/api/storefront', { cache: 'no-store' });
 }
 
 export function authSignup(payload) {

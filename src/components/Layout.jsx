@@ -10,14 +10,12 @@ import {
 } from 'lucide-react';
 
 const DRAWER_ITEMS = [
-  { title: 'Home', desc: 'AlphaTails studio & quick booking', icon: Home, to: '/' },
-  { title: 'Bathing', desc: 'Bathing & Drying and medicated baths', icon: Droplets, to: '/appointment?category=bathing' },
-  { title: 'Nails & Sanitary', desc: 'Nail trim, ear care & sanitary cuts', icon: Scissors, to: '/appointment?category=nails-sanitary' },
-  { title: 'Full Grooming', desc: 'Breed cuts, Teddy Bear & sedation care', icon: Sparkles, to: '/appointment?category=grooming' },
-  { title: 'Doctor Appointment', desc: 'In-studio consultation with Dr. Arjun Nair', icon: Calendar, to: '/consultation' },
-  { title: 'Shop Essentials', desc: 'Food, shampoos, toys & accessories', icon: ShoppingBag, to: '/shop' },
-  { title: 'About AlphaTails', desc: 'Sanitized studio & gentle care story', icon: Info, to: '/about' },
-  { title: 'Contact Studio', desc: 'Hours, location & quick inquiry', icon: PhoneCall, to: '/contact' },
+  { title: 'Home', desc: 'AlphaTails studio & highlights', icon: Home, to: '/' },
+  { title: 'Services', desc: 'All live grooming categories & booking', icon: Scissors, to: '/appointment' },
+  { title: 'Consultation', desc: 'Doctor appointment with Dr. Arjun Nair', icon: Calendar, to: '/consultation' },
+  { title: 'Shop', desc: 'Food, shampoos, toys & accessories', icon: ShoppingBag, to: '/shop' },
+  { title: 'About us', desc: 'Sanitized studio & gentle care story', icon: Info, to: '/about' },
+  { title: 'Contact', desc: 'Hours, location & quick inquiry', icon: PhoneCall, to: '/contact' },
   { title: 'My Account', desc: 'Sign in, orders & booked slots', icon: User, to: '/account' },
 ];
 
@@ -241,27 +239,27 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
         <Phone size={22} />
       </a>
 
-      {/* Mobile Bottom Navigation Bar (NO Admin tab!) */}
+      {/* Mobile Bottom Navigation Bar (matches desktop header options — NO Admin tab!) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <NavLink to="/" end className="bottom-nav-item">
           <Home size={20} />
           <span>Home</span>
         </NavLink>
-        <NavLink to="/appointment?category=bathing" className="bottom-nav-item">
-          <Droplets size={20} />
-          <span>Bathing</span>
-        </NavLink>
         <NavLink to="/appointment" className="bottom-nav-item">
+          <Scissors size={20} />
+          <span>Services</span>
+        </NavLink>
+        <NavLink to="/consultation" className="bottom-nav-item">
           <Calendar size={20} />
-          <span>Book</span>
+          <span>Consult</span>
         </NavLink>
         <NavLink to="/shop" className="bottom-nav-item">
           <ShoppingBag size={20} />
           <span>Shop</span>
         </NavLink>
-        <NavLink to="/account" className="bottom-nav-item">
-          <User size={20} />
-          <span>Account</span>
+        <NavLink to="/contact" className="bottom-nav-item">
+          <PhoneCall size={20} />
+          <span>Contact</span>
         </NavLink>
       </nav>
     </div>

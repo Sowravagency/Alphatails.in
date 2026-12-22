@@ -244,3 +244,78 @@ INSERT INTO public.products (id, sku, name, category, pet_type, weight, price, m
   ('prod-5', 'AT-ACC-05', 'Reflective Padded Dog Harness (Medium)', 'Accessories', 'Dog', '300g', 799, 999, 14, 'New', 'AlphaTails', 'Breathable mesh chest harness with night-reflective stitching.', TRUE),
   ('prod-6', 'AT-TRT-06', 'Freeze-Dried Salmon Training Treats (150g)', 'Treats', 'Dog', '150g', 449, 499, 28, '', 'AlphaTails', 'Single-ingredient high-reward bites for training & grooming.', TRUE)
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================================================
+-- AUTO-CREATE A DEDICATED LIVE VIEW FOR EVERY NEW CATEGORY
+-- Safe alternative to dynamic duplicate tables: visible in Supabase Table
+-- Editor as category_<name>, zero duplicate data, RLS-safe (security_invoker).
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.safe_category_view_name(cat_id TEXT)
+RETURNS TEXT
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT 'category_' || LEFT(
+    TRIM(BOTH '_' FROM REGEXP_REPLACE(LOWER(cat_id), '[^a-z0-9]+', '_', 'g')),
+    50
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.handle_category_view_sync()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_name TEXT;
+  old_v_name TEXT;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    v_name := public.safe_category_view_name(OLD.id);
+    EXECUTE format('DROP VIEW IF EXISTS public.%I', v_name);
+    RETURN OLD;
+  END IF;
+
+  IF TG_OP = 'UPDATE' AND NEW.id <> OLD.id THEN
+    old_v_name := public.safe_category_view_name(OLD.id);
+    EXECUTE format('DROP VIEW IF EXISTS public.%I', old_v_name);
+  END IF;
+
+  v_name := public.safe_category_view_name(NEW.id);
+  EXECUTE format(
+    'CREATE OR REPLACE VIEW public.%I WITH (security_invoker = true) AS
+     SELECT id, sub_category_id, name, description, pricing_type, prices, duration_minutes, active
+     FROM public.services
+     WHERE category_id = %L',
+    v_name,
+    NEW.id
+  );
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_sync_category_view ON public.categories;
+CREATE TRIGGER trg_sync_category_view
+AFTER INSERT OR UPDATE OR DELETE ON public.categories
+FOR EACH ROW
+EXECUTE FUNCTION public.handle_category_view_sync();
+
+DO $$
+DECLARE
+  rec RECORD;
+  v_name TEXT;
+BEGIN
+  FOR rec IN SELECT id FROM public.categories LOOP
+    v_name := public.safe_category_view_name(rec.id);
+    EXECUTE format(
+      'CREATE OR REPLACE VIEW public.%I WITH (security_invoker = true) AS
+       SELECT id, sub_category_id, name, description, pricing_type, prices, duration_minutes, active
+       FROM public.services
+       WHERE category_id = %L',
+      v_name,
+      rec.id
+    );
+  END LOOP;
+END;
+$$;

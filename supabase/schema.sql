@@ -254,6 +254,7 @@ CREATE OR REPLACE FUNCTION public.safe_category_view_name(cat_id TEXT)
 RETURNS TEXT
 LANGUAGE sql
 IMMUTABLE
+SET search_path = public
 AS $$
   SELECT 'category_' || LEFT(
     TRIM(BOTH '_' FROM REGEXP_REPLACE(LOWER(cat_id), '[^a-z0-9]+', '_', 'g')),

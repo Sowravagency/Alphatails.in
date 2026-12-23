@@ -3,7 +3,13 @@
 .service-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: clamp(14px, 1.8vw, 22px);
+}
+
+@media (min-width: 1360px) {
+  .service-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .service-card {

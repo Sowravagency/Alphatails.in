@@ -196,6 +196,17 @@ export default function App() {
 
   const cartCount = cart.reduce((sum, i) => sum + i.qty, 0);
 
+  // When Admin is authenticated inside /account, render Admin Dashboard COMPLETELY standalone
+  // (zero public header, search bar, cart, footer, or links to customer pages!)
+  if (adminPin && pathname === '/account') {
+    return (
+      <AdminPage
+        onStorefrontRefresh={loadStorefront}
+        onAdminLogout={handleAdminLogout}
+      />
+    );
+  }
+
   return (
     <>
       <Routes>

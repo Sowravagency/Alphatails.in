@@ -458,7 +458,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
       {/* Left Sidebar (#123b36) */}
       <aside className={`admin-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="admin-sidebar-brand">
-          <Link to="/" className="admin-brand-link">
+          <div className="admin-brand-link" style={{ cursor: 'default' }}>
             <span className="admin-logo-box">
               <AlphaTailsLogo size="100%" color="#000000" />
             </span>
@@ -466,7 +466,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
               <span className="admin-brand-title">AlphaTails</span>
               <span className="admin-brand-sub">Admin Workspace</span>
             </span>
-          </Link>
+          </div>
           <button type="button" className="admin-sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close sidebar">
             <X size={18} />
           </button>
@@ -495,9 +495,6 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
         </nav>
 
         <div className="admin-sidebar-footer">
-          <Link to="/" className="admin-footer-btn">
-            <ArrowLeft size={16} /> View Storefront
-          </Link>
           <button type="button" className="admin-footer-btn" onClick={handleLogout}>
             <LogOut size={16} /> Logout
           </button>

@@ -1,5 +1,5 @@
 import "./privacy.css";
-import { ShieldCheck, Lock, Mail, Phone, MapPin } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, Phone, MapPin, AlertTriangle, Clock, Users } from 'lucide-react';
 
 export default function PrivacyPage({ settings }) {
   const email = settings?.email || 'alphatails.support@gmail.com';
@@ -13,11 +13,12 @@ export default function PrivacyPage({ settings }) {
       <section className="section section-tint">
         <div className="container">
           <div className="section-header" style={{ marginBottom: 0 }}>
-            <span className="eyebrow">DPDP Act, 2023 Compliant</span>
+            <span className="eyebrow">DPDP Act, 2023 &amp; DPDP Rules (Nov 2025 / Nov 2026 Updates)</span>
             <h2>Privacy Policy &amp; Data Protection</h2>
             <p>
-              AlphaTails respects your privacy and protects personal data in accordance with India&apos;s
-              Digital Personal Data Protection (DPDP) Act, 2023.
+              AlphaTails protects your personal data under India&apos;s Digital Personal Data Protection
+              (DPDP) Act, 2023 and the notified DPDP Rules, 2025 — aligned with MeitY&apos;s November 2026
+              Consent Manager milestone and May 2027 full-compliance roadmap.
             </p>
           </div>
         </div>
@@ -37,51 +38,91 @@ export default function PrivacyPage({ settings }) {
             </div>
 
             <div className="privacy-section">
-              <h3>2. Personal Data We Collect &amp; Purpose</h3>
-              <p>We collect only the minimum information required to fulfill your bookings and orders:</p>
+              <h3>2. Itemized Notice — Data Collected &amp; Specific Purpose</h3>
+              <p>In line with the DPDP Rules&apos; plain-language, itemized notice standard, we collect only what is necessary:</p>
               <ul>
-                <li><strong>Account Details:</strong> Full name, email address, phone number, and securely hashed password (PBKDF2-SHA256).</li>
-                <li><strong>Order &amp; Delivery Data:</strong> Delivery address, optional map coordinates (to calculate delivery fee), and order items.</li>
-                <li><strong>Booking &amp; Pet Details:</strong> Pet name, breed, selected service, appointment date/slot, and care notes.</li>
-                <li><strong>Contact Messages:</strong> Name, phone/email, and inquiry message submitted on our Contact page.</li>
+                <li><strong>Account Credentials:</strong> Full name, email address, phone number, and hashed password (PBKDF2-SHA256) — used strictly to authenticate your profile and manage your orders/bookings.</li>
+                <li><strong>Order &amp; Delivery Data:</strong> Delivery address, optional map coordinates (for bike/courier delivery fee calculation), and ordered items — used strictly to deliver your purchase.</li>
+                <li><strong>Appointment &amp; Pet Care Data:</strong> Pet name, breed, selected service, preferred date/time slot, and care notes — used strictly to perform grooming or veterinary consultation services.</li>
+                <li><strong>Support Inquiries:</strong> Name, phone/email, and message from our Contact page — used strictly to respond to your request.</li>
               </ul>
             </div>
 
             <div className="privacy-section">
-              <h3>3. Consent &amp; No Third-Party Selling</h3>
+              <h3>3. Consent, Withdrawal &amp; Consent Managers (Nov 2026 Milestone)</h3>
               <p>
-                By creating an account, booking a service, or placing an order, you provide explicit, informed consent
-                for us to process your data solely for service fulfillment, order delivery, and customer support.
-                <strong> We never sell, rent, or trade your personal data to advertisers or third-party brokers.</strong>
+                By creating an account, booking a service, or placing an order, you provide free, specific, informed,
+                and unambiguous consent for the itemized purposes above.
+              </p>
+              <ul>
+                <li><strong>Easy Withdrawal:</strong> You may withdraw consent at any time by deleting your account in your Profile or emailing our Grievance Officer.</li>
+                <li><strong>Consent Manager Readiness:</strong> In accordance with the DPDP Rules&apos; November 2026 Consent Manager provisions, AlphaTails supports transparent, user-controlled consent records and honors valid withdrawal requests without friction.</li>
+                <li><strong>No Data Selling:</strong> We never sell, rent, or trade your personal data to advertisers or third-party data brokers.</li>
+              </ul>
+            </div>
+
+            <div className="privacy-section">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Lock size={18} color="#00796B" /> 4. Technical &amp; Organizational Security Safeguards
+              </h3>
+              <ul>
+                <li><strong>Encrypted Transport:</strong> Strict HTTPS (TLS) with HSTS Preload, CSP, COOP, CORP, X-Frame-Options (<code>DENY</code>), and <code>nosniff</code> headers.</li>
+                <li><strong>Password Protection:</strong> Passwords are never stored in plain text — hashed using PBKDF2-SHA256 (100,000 iterations) with unique random salts.</li>
+                <li><strong>Database Security:</strong> Row Level Security (RLS) enabled on all Supabase PostgreSQL tables; all customer data is accessed exclusively server-side.</li>
+                <li><strong>Automatic Session Timeout:</strong> Both Customer Profiles and the Admin Dashboard automatically log out after <strong>2 hours of inactivity</strong>.</li>
+                <li><strong>Restricted Admin Access:</strong> Direct <code>/admin</code> URLs are disabled; admin login is allowed only through the authenticated profile flow with brute-force rate limiting (5 attempts / 15 minutes).</li>
+              </ul>
+            </div>
+
+            <div className="privacy-section">
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={18} color="#00796B" /> 5. Personal Data Breach Notification
+              </h3>
+              <p>
+                In the unlikely event of a personal data breach affecting your information, AlphaTails will notify
+                both the <strong>Data Protection Board of India (DPBI)</strong> and affected users promptly with clear
+                details of the incident, potential impact, and immediate steps taken to protect your data, as required
+                under the DPDP Rules.
               </p>
             </div>
 
             <div className="privacy-section">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Lock size={18} color="#00796B" /> 4. Security Safeguards
+                <Clock size={18} color="#00796B" /> 6. Data Retention, Deletion &amp; Phased Compliance Roadmap
               </h3>
               <ul>
-                <li><strong>Encrypted Transport:</strong> Strict HTTPS (TLS) with HSTS Preload, CSP, COOP, CORP, and clickjacking protection.</li>
-                <li><strong>Password Protection:</strong> Passwords are never stored in plain text — hashed using PBKDF2-SHA256 (100,000 iterations) with unique random salts.</li>
-                <li><strong>Database Security:</strong> Row Level Security (RLS) enabled on all Supabase PostgreSQL tables; customer data is never exposed directly to browsers.</li>
-                <li><strong>Automatic Session Timeout:</strong> Both Customer Profiles and the Admin Dashboard automatically log out after <strong>2 hours of inactivity</strong>.</li>
-                <li><strong>Restricted Admin Access:</strong> Admin login is strictly restricted through the profile authentication flow with rate limiting (5 attempts / 15 minutes).</li>
+                <li><strong>No Indefinite Hoarding:</strong> Personal data is retained only for as long as needed to fulfill orders, bookings, warranty/support requests, or legal accounting obligations.</li>
+                <li><strong>Instant Account Deletion:</strong> Logged-in users can permanently delete their account and active sessions at any time via <strong>&ldquo;Delete My Account &amp; Data&rdquo;</strong> in the Profile page.</li>
+                <li><strong>DPDP Enforcement Alignment:</strong>
+                  <ul style={{ marginTop: 6 }}>
+                    <li><em>Nov 2025:</em> Data Protection Board of India (DPBI) operationalized.</li>
+                    <li><em>Nov 2026:</em> Consent Manager registration &amp; compliance milestone active.</li>
+                    <li><em>May 13, 2027:</em> Full substantive Data Fiduciary compliance deadline — AlphaTails already implements core notice, security, deletion, and grievance safeguards ahead of schedule.</li>
+                  </ul>
+                </li>
               </ul>
             </div>
 
             <div className="privacy-section">
-              <h3>5. Your Rights Under the DPDP Act, 2023</h3>
-              <ul>
-                <li><strong>Right to Access:</strong> View your profile, orders, and bookings anytime in your Account page.</li>
-                <li><strong>Right to Correction:</strong> Contact us to correct any inaccurate personal details.</li>
-                <li><strong>Right to Erasure &amp; Withdraw Consent:</strong> You may permanently delete your account and active sessions at any time using the <strong>&ldquo;Delete My Account &amp; Data&rdquo;</strong> button inside your Account page.</li>
-                <li><strong>Right to Grievance Redressal:</strong> Contact our Grievance Officer below for any privacy concern.</li>
-              </ul>
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Users size={18} color="#00796B" /> 7. Children&apos;s Data Protection
+              </h3>
+              <p>
+                AlphaTails accounts, online orders, and service bookings are intended for adults (18 years and older).
+                We do not knowingly collect or process personal data of children without verifiable parental consent
+                as mandated under the DPDP Act and Rules.
+              </p>
             </div>
 
             <div className="privacy-section">
-              <h3>6. Grievance Officer &amp; Contact</h3>
-              <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+              <h3>8. Your Rights, Grievance Officer &amp; DPBI Redressal</h3>
+              <p>
+                Under the DPDP Act, 2023, you have the right to <strong>access</strong>, <strong>correct</strong>,
+                and <strong>erase</strong> your personal data, withdraw consent, and nominate another individual to
+                exercise your rights in case of incapacity. You also have the right to lodge a complaint with the
+                <strong> Data Protection Board of India (DPBI)</strong> if a grievance is not resolved satisfactorily.
+              </p>
+              <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
                 <p style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Mail size={16} color="#00796B" />
                   <a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand)', fontWeight: 600 }}>
@@ -100,7 +141,7 @@ export default function PrivacyPage({ settings }) {
                 </p>
               </div>
               <p style={{ marginTop: 10, fontSize: '0.82rem' }}>
-                Last updated: December 2026
+                Last updated: December 2026 (aligned with DPDP Act, 2023 &amp; DPDP Rules, 2025 / Nov 2026 milestone)
               </p>
             </div>
           </div>

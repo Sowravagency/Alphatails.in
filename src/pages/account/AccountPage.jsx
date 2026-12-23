@@ -1,7 +1,7 @@
 import "./account.css";
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2 } from 'lucide-react';
+import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2, Download } from 'lucide-react';
 import { authLogin, authSignup, authMe, deleteAccount, formatINR } from '../../api.js';
 
 export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, onLogout }) {
@@ -23,6 +23,23 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
         .catch(() => {});
     }
   }, [token, user]);
+
+  function handleDownloadMyData() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      source: 'AlphaTails (DPDP Act, 2023 Data Access Export)',
+      profile: user,
+      orders: history.orders,
+      bookings: history.bookings,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'alphatails-my-data.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function handleDeleteMyAccount() {
     if (!window.confirm('Permanently delete your AlphaTails account and active sessions? This cannot be undone.')) {
@@ -84,6 +101,9 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={handleDownloadMyData}>
+                <Download size={14} /> Download My Data
+              </button>
               <button type="button" className="btn btn-outline btn-sm" onClick={onLogout}>
                 <LogOut size={15} /> Log Out
               </button>

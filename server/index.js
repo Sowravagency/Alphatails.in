@@ -156,6 +156,7 @@ app.post('/api/auth/signup', async (req, res) => {
     email,
     phone,
     passwordHash,
+    consentAcceptedAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
   };
   const token = generateToken();
@@ -217,13 +218,33 @@ app.post('/api/auth/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
-// DPDP Right to Erasure: Delete customer account & active sessions
+// DPDP Right to Erasure: Delete customer account, sessions & anonymize PII in past orders/bookings
 app.delete('/api/auth/me', async (req, res) => {
   const db = ensureShape(await readDB());
   const user = getSessionUser(db, req);
   if (!user) return res.status(401).json({ error: 'Not logged in.' });
+  const userEmail = (user.email || '').toLowerCase();
   for (const [tok, uid] of Object.entries(db.sessions)) {
     if (uid === user.id) delete db.sessions[tok];
+  }
+  for (const o of db.orders) {
+    if (o.userId === user.id || (o.email && o.email.toLowerCase() === userEmail)) {
+      o.userId = null;
+      o.customerName = 'Deleted User';
+      o.phone = '';
+      o.email = '';
+      o.address = '';
+      o.deliveryCoords = null;
+    }
+  }
+  for (const b of db.bookings) {
+    if (b.userId === user.id || (b.email && b.email.toLowerCase() === userEmail)) {
+      b.userId = null;
+      b.customerName = 'Deleted User';
+      b.phone = '';
+      b.email = '';
+      b.notes = '';
+    }
   }
   db.users = db.users.filter((u) => u.id !== user.id);
   await writeDB(db);

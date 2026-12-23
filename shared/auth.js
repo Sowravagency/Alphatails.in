@@ -89,6 +89,7 @@ export function sanitizeUser(user) {
     name: user.name,
     email: user.email,
     phone: user.phone || '',
+    consentAcceptedAt: user.consentAcceptedAt || user.createdAt,
     createdAt: user.createdAt,
   };
 }

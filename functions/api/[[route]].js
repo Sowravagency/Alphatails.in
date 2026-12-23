@@ -395,6 +395,18 @@ export async function onRequest(context) {
       return jsonResponse({ ok: true });
     }
 
+    // DPDP Right to Erasure: Delete customer account & active sessions
+    if (method === 'DELETE' && route === '/auth/me') {
+      const user = getSessionUser(db, request);
+      if (!user) return jsonResponse({ error: 'Not logged in.' }, 401);
+      for (const [tok, uid] of Object.entries(db.sessions)) {
+        if (uid === user.id) delete db.sessions[tok];
+      }
+      db.users = db.users.filter((u) => u.id !== user.id);
+      await writeKV(env, db);
+      return jsonResponse({ ok: true });
+    }
+
     // Protected: Bookings (must be logged in)
     if (method === 'POST' && route === '/bookings') {
       const user = getSessionUser(db, request);

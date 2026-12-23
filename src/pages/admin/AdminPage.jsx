@@ -101,7 +101,7 @@ const TAB_TITLES = {
   messages: 'Customer Messages',
 };
 
-export default function AdminPage({ onStorefrontRefresh }) {
+export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
   const [pin, setPin] = useState(() => sessionStorage.getItem('at_admin_pin') || '');
   const [pinInput, setPinInput] = useState('');
   const [authed, setAuthed] = useState(false);
@@ -306,6 +306,7 @@ export default function AdminPage({ onStorefrontRefresh }) {
     setPin('');
     setAuthed(false);
     setData(null);
+    if (onAdminLogout) onAdminLogout();
   }
 
   function flash(msg) {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { fetchStorefront, authMe, authLogout } from './api.js';
 import Layout from './components/Layout.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
@@ -12,6 +12,25 @@ import ContactPage from './pages/contact/ContactPage.jsx';
 import ConsultationPage from './pages/consultation/ConsultationPage.jsx';
 import AccountPage from './pages/account/AccountPage.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
+import PrivacyPage from './pages/privacy/PrivacyPage.jsx';
+
+// 2-hour inactivity auto-logout (applies to BOTH Customer Profile & Admin Dashboard)
+const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+const LAST_ACTIVITY_KEY = 'at_last_activity';
+
+function isSessionExpired() {
+  const last = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
+  if (!last) return false;
+  return Date.now() - last > INACTIVITY_TIMEOUT_MS;
+}
+
+function recordActivity() {
+  try {
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export default function App() {
   const { pathname, search } = useLocation();
@@ -20,6 +39,7 @@ export default function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [pathname, search]);
+
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('at_cart');
@@ -38,9 +58,25 @@ export default function App() {
       // ignore storage quota errors
     }
   }, [cart]);
-  const [authToken, setAuthToken] = useState(() => localStorage.getItem('at_user_token') || '');
+
+  const [authToken, setAuthToken] = useState(() => {
+    if (isSessionExpired()) {
+      localStorage.removeItem('at_user_token');
+      sessionStorage.removeItem('at_admin_pin');
+      return '';
+    }
+    return localStorage.getItem('at_user_token') || '';
+  });
+  const [adminPin, setAdminPin] = useState(() => {
+    if (isSessionExpired()) {
+      sessionStorage.removeItem('at_admin_pin');
+      return '';
+    }
+    return sessionStorage.getItem('at_admin_pin') || '';
+  });
   const [currentUser, setCurrentUser] = useState(null);
   const [authModal, setAuthModal] = useState({ open: false, title: '', subtitle: '' });
+  const [sessionNotice, setSessionNotice] = useState('');
 
   const loadStorefront = useCallback(async () => {
     try {
@@ -54,6 +90,52 @@ export default function App() {
   useEffect(() => {
     loadStorefront();
   }, [loadStorefront]);
+
+  const handleLogout = useCallback(async () => {
+    if (authToken) {
+      await authLogout(authToken).catch(() => {});
+    }
+    localStorage.removeItem('at_user_token');
+    setAuthToken('');
+    setCurrentUser(null);
+  }, [authToken]);
+
+  const handleAdminLogout = useCallback(() => {
+    sessionStorage.removeItem('at_admin_pin');
+    setAdminPin('');
+  }, []);
+
+  // Auto-logout after 2 hours of inactivity for BOTH Customer Profile & Admin Dashboard
+  useEffect(() => {
+    if (!authToken && !adminPin) return undefined;
+
+    recordActivity();
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
+    let lastWrite = Date.now();
+    const onActivity = () => {
+      const now = Date.now();
+      // Throttle localStorage writes to once every 10 seconds
+      if (now - lastWrite > 10000) {
+        lastWrite = now;
+        recordActivity();
+      }
+    };
+    events.forEach((ev) => window.addEventListener(ev, onActivity, { passive: true }));
+
+    const timer = setInterval(() => {
+      if (isSessionExpired()) {
+        handleLogout();
+        handleAdminLogout();
+        localStorage.removeItem(LAST_ACTIVITY_KEY);
+        setSessionNotice('You were logged out automatically after 2 hours of inactivity for security.');
+      }
+    }, 30000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, onActivity));
+      clearInterval(timer);
+    };
+  }, [authToken, adminPin, handleLogout, handleAdminLogout]);
 
   useEffect(() => {
     if (!authToken) {
@@ -70,18 +152,18 @@ export default function App() {
   }, [authToken]);
 
   function handleAuthSuccess(token, user) {
+    recordActivity();
+    setSessionNotice('');
     localStorage.setItem('at_user_token', token);
     setAuthToken(token);
     setCurrentUser(user);
   }
 
-  async function handleLogout() {
-    if (authToken) {
-      await authLogout(authToken).catch(() => {});
-    }
-    localStorage.removeItem('at_user_token');
-    setAuthToken('');
-    setCurrentUser(null);
+  function handleAdminLogin(verifiedPin) {
+    recordActivity();
+    setSessionNotice('');
+    sessionStorage.setItem('at_admin_pin', verifiedPin);
+    setAdminPin(verifiedPin);
   }
 
   function handleAddToCart(product) {
@@ -108,15 +190,19 @@ export default function App() {
     setCart((prev) => prev.filter((i) => i.id !== productId));
   }
 
-  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  function handleClearCart() {
+    setCart([]);
+  }
+
+  const cartCount = cart.reduce((sum, i) => sum + i.qty, 0);
 
   return (
     <>
       <Routes>
-        <Route
-          path="/admin/*"
-          element={<AdminPage onStorefrontRefresh={loadStorefront} />}
-        />
+        {/* Direct /admin URLs are completely disabled for safety — redirect to Home */}
+        <Route path="/admin" element={<Navigate to="/" replace />} />
+        <Route path="/admin/*" element={<Navigate to="/" replace />} />
+
         <Route
           path="*"
           element={
@@ -126,6 +212,13 @@ export default function App() {
               settings={data?.settings}
               user={currentUser}
             >
+              {sessionNotice && (
+                <div className="container" style={{ paddingTop: 12 }}>
+                  <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                    {sessionNotice}
+                  </div>
+                </div>
+              )}
               <Routes>
                 <Route path="/" element={<HomePage data={data} onAddToCart={handleAddToCart} />} />
                 <Route path="/shop" element={<ShopPage products={data?.products} offers={data?.offers} onAddToCart={handleAddToCart} />} />
@@ -143,6 +236,7 @@ export default function App() {
                 />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/contact" element={<ContactPage settings={data?.settings} />} />
+                <Route path="/privacy" element={<PrivacyPage settings={data?.settings} />} />
                 <Route
                   path="/consultation"
                   element={
@@ -155,15 +249,24 @@ export default function App() {
                     />
                   }
                 />
+                {/* Admin Dashboard opens ONLY via authenticated Profile login (no /admin URL!) */}
                 <Route
                   path="/account"
                   element={
-                    <AccountPage
-                      user={currentUser}
-                      token={authToken}
-                      onAuthSuccess={handleAuthSuccess}
-                      onLogout={handleLogout}
-                    />
+                    adminPin ? (
+                      <AdminPage
+                        onStorefrontRefresh={loadStorefront}
+                        onAdminLogout={handleAdminLogout}
+                      />
+                    ) : (
+                      <AccountPage
+                        user={currentUser}
+                        token={authToken}
+                        onAuthSuccess={handleAuthSuccess}
+                        onAdminLogin={handleAdminLogin}
+                        onLogout={handleLogout}
+                      />
+                    )
                   }
                 />
               </Routes>
@@ -180,7 +283,7 @@ export default function App() {
         authToken={authToken}
         onUpdateQty={handleUpdateQty}
         onRemove={handleRemoveFromCart}
-        onClear={() => setCart([])}
+        onClear={handleClearCart}
         onOrderSuccess={loadStorefront}
         onRequireAuth={(opts) => setAuthModal({ open: true, ...opts })}
       />
@@ -191,6 +294,7 @@ export default function App() {
         subtitle={authModal.subtitle}
         onClose={() => setAuthModal({ open: false, title: '', subtitle: '' })}
         onAuthSuccess={handleAuthSuccess}
+        onAdminLogin={handleAdminLogin}
       />
     </>
   );

@@ -213,6 +213,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
                 <Link to="/about">About Us</Link>
                 <Link to="/contact">Contact Studio</Link>
                 <Link to="/account">My Account</Link>
+                <Link to="/privacy">Privacy Policy (DPDP)</Link>
               </div>
             </div>
             <div>

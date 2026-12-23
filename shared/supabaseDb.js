@@ -427,5 +427,6 @@ export async function writeSupabaseDB(env, db) {
     deleteMissing(env, 'coupons', 'id', couponRows.map((r) => r.id)),
     deleteMissing(env, 'offers', 'id', offerRows.map((r) => r.id)),
     deleteMissing(env, 'sessions', 'token', sessionRows.map((r) => r.token)),
+    deleteMissing(env, 'users', 'id', userRows.map((r) => r.id)),
   ]);
 }

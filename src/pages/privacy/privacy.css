@@ -1,0 +1,36 @@
+/* Privacy Policy & DPDP Act 2023 Compliance Page Styles */
+.privacy-card {
+  max-width: 860px;
+  margin: 0 auto;
+  display: grid;
+  gap: 20px;
+}
+
+.privacy-section {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 18px;
+}
+
+.privacy-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.privacy-section h3 {
+  font-size: 1.12rem;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.privacy-section p,
+.privacy-section li {
+  font-size: 0.94rem;
+  color: var(--ink-muted);
+  line-height: 1.6;
+}
+
+.privacy-section ul {
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}

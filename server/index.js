@@ -217,6 +217,19 @@ app.post('/api/auth/logout', async (req, res) => {
   res.json({ ok: true });
 });
 
+// DPDP Right to Erasure: Delete customer account & active sessions
+app.delete('/api/auth/me', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) return res.status(401).json({ error: 'Not logged in.' });
+  for (const [tok, uid] of Object.entries(db.sessions)) {
+    if (uid === user.id) delete db.sessions[tok];
+  }
+  db.users = db.users.filter((u) => u.id !== user.id);
+  await writeDB(db);
+  res.json({ ok: true });
+});
+
 // Protected: Create appointment booking
 app.post('/api/bookings', async (req, res) => {
   const db = ensureShape(await readDB());

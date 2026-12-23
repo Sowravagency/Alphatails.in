@@ -1,16 +1,17 @@
 import "./account.css";
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { User, LogOut, Calendar, ShoppingBag, ArrowRight } from 'lucide-react';
-import { authLogin, authSignup, authMe, formatINR } from '../../api.js';
+import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2 } from 'lucide-react';
+import { authLogin, authSignup, authMe, deleteAccount, formatINR } from '../../api.js';
 
-export default function AccountPage({ user, token, onAuthSuccess, onLogout }) {
+export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, onLogout }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectPath = searchParams.get('redirect') || '/';
 
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [dpdpConsent, setDpdpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState({ orders: [], bookings: [] });
@@ -23,19 +24,37 @@ export default function AccountPage({ user, token, onAuthSuccess, onLogout }) {
     }
   }, [token, user]);
 
+  async function handleDeleteMyAccount() {
+    if (!window.confirm('Permanently delete your AlphaTails account and active sessions? This cannot be undone.')) {
+      return;
+    }
+    try {
+      await deleteAccount(token);
+      onLogout();
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (mode === 'signup' && !dpdpConsent) {
+      setError('Please accept the Privacy Policy (DPDP Act, 2023) to create your account.');
+      return;
+    }
     setSubmitting(true);
     try {
       if (mode === 'login') {
         const res = await authLogin({ email: form.email, password: form.password });
-        // If admin email is entered, redirect straight to /admin without logging into public page
-        if (res.isAdmin && res.redirectTo) {
-          if (!res.requiresPin && form.password) {
-            sessionStorage.setItem('at_admin_pin', form.password);
+        // Admin email activates Admin Dashboard strictly inside /account (no /admin URL!)
+        if (res.isAdmin) {
+          if (res.requiresPin || !form.password) {
+            setError('Please enter your Admin PIN in the password field.');
+            return;
           }
-          navigate(res.redirectTo, { replace: true });
+          if (onAdminLogin) onAdminLogin(form.password);
           return;
         }
         onAuthSuccess(res.token, res.user);
@@ -64,9 +83,14 @@ export default function AccountPage({ user, token, onAuthSuccess, onLogout }) {
                 <p className="muted" style={{ fontSize: '0.9rem' }}>{user.email} • {user.phone}</p>
               </div>
             </div>
-            <button type="button" className="btn btn-outline btn-sm" onClick={onLogout}>
-              <LogOut size={15} /> Log Out
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={onLogout}>
+                <LogOut size={15} /> Log Out
+              </button>
+              <button type="button" className="btn btn-danger btn-sm" onClick={handleDeleteMyAccount}>
+                <Trash2 size={14} /> Delete My Account &amp; Data
+              </button>
+            </div>
           </div>
 
           <div className="grid-2" style={{ alignItems: 'start' }}>
@@ -221,6 +245,23 @@ export default function AccountPage({ user, token, onAuthSuccess, onLogout }) {
                 placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
               />
             </div>
+
+            {mode === 'signup' && (
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.82rem', color: 'var(--ink-muted)', marginBottom: 14, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={dpdpConsent}
+                  onChange={(e) => setDpdpConsent(e.target.checked)}
+                  style={{ marginTop: 3 }}
+                />
+                <span>
+                  I consent to AlphaTails collecting my name, phone, email, and order/booking details as per the{' '}
+                  <Link to="/privacy" style={{ color: 'var(--brand)', fontWeight: 700, textDecoration: 'underline' }}>
+                    Privacy Policy (DPDP Act, 2023)
+                  </Link>.
+                </span>
+              </label>
+            )}
 
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
               {submitting ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}

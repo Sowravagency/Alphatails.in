@@ -48,6 +48,13 @@ export function authLogout(token) {
   });
 }
 
+export function deleteAccount(token) {
+  return apiRequest('/api/auth/me', {
+    method: 'DELETE',
+    headers: { 'x-auth-token': token },
+  });
+}
+
 export function createBooking(payload, token) {
   return apiRequest('/api/bookings', {
     method: 'POST',

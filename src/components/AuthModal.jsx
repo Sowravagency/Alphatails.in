@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { X, Lock } from 'lucide-react';
 import { authLogin, authSignup } from '../api.js';
 
-export default function AuthModal({ open, title, subtitle, onClose, onAuthSuccess }) {
+export default function AuthModal({ open, title, subtitle, onClose, onAuthSuccess, onAdminLogin }) {
   const navigate = useNavigate();
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [dpdpConsent, setDpdpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -15,16 +16,22 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    if (mode === 'signup' && !dpdpConsent) {
+      setError('Please accept the Privacy Policy (DPDP Act, 2023) to create your account.');
+      return;
+    }
     setSubmitting(true);
     try {
       if (mode === 'login') {
         const res = await authLogin({ email: form.email, password: form.password });
-        if (res.isAdmin && res.redirectTo) {
-          if (!res.requiresPin && form.password) {
-            sessionStorage.setItem('at_admin_pin', form.password);
+        if (res.isAdmin) {
+          if (res.requiresPin || !form.password) {
+            setError('Please enter your Admin PIN in the password field.');
+            return;
           }
+          if (onAdminLogin) onAdminLogin(form.password);
           onClose();
-          navigate(res.redirectTo, { replace: true });
+          navigate('/account', { replace: true });
           return;
         }
         onAuthSuccess(res.token, res.user);
@@ -129,6 +136,23 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
               placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
             />
           </div>
+
+          {mode === 'signup' && (
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.82rem', color: 'var(--ink-muted)', marginBottom: 14, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={dpdpConsent}
+                onChange={(e) => setDpdpConsent(e.target.checked)}
+                style={{ marginTop: 3 }}
+              />
+              <span>
+                I consent to AlphaTails collecting my name, phone, email, and order/booking details as per the{' '}
+                <Link to="/privacy" onClick={onClose} style={{ color: 'var(--brand)', fontWeight: 700, textDecoration: 'underline' }}>
+                  Privacy Policy (DPDP Act, 2023)
+                </Link>.
+              </span>
+            </label>
+          )}
 
           <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
             {submitting ? 'Please wait...' : mode === 'login' ? 'Log In & Continue' : 'Sign Up & Continue'}

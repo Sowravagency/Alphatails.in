@@ -146,6 +146,8 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
   // Services & Pricing editing
   const [editingService, setEditingService] = useState(null);
   const [newCategory, setNewCategory] = useState({ name: '', description: '', subCategories: '' });
+  const [editingSubCat, setEditingSubCat] = useState(null); // { categoryId, subId, name }
+  const [newSubCatInputs, setNewSubCatInputs] = useState({});
   const [newService, setNewService] = useState({
     categoryId: 'bathing',
     subCategoryId: '',
@@ -1332,13 +1334,124 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                             }}
                           />
                         </div>
-                        {subCats.length > 0 && (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                            {subCats.map((sub) => (
-                              <span key={sub.id} className="badge badge-teal">{sub.name}</span>
-                            ))}
+                        <div style={{ marginBottom: 10 }}>
+                          <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: 'var(--muted)', marginBottom: 6 }}>
+                            Sub-Categories
+                          </label>
+                          {subCats.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                              {subCats.map((sub) => {
+                                const isEditingSub = editingSubCat?.categoryId === c.id && editingSubCat?.subId === sub.id;
+                                if (isEditingSub) {
+                                  const saveSub = () => {
+                                    const trimmed = editingSubCat.name.trim();
+                                    if (!trimmed) return;
+                                    runAndReload(
+                                      () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories/${sub.id}`, {
+                                        method: 'PUT',
+                                        body: JSON.stringify({ name: trimmed }),
+                                      }),
+                                      `Sub-category renamed to "${trimmed}"!`
+                                    ).then(() => setEditingSubCat(null));
+                                  };
+                                  return (
+                                    <div key={sub.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                      <input
+                                        className="input"
+                                        autoFocus
+                                        style={{ padding: '4px 8px', fontSize: '0.82rem', flex: 1, minWidth: 0 }}
+                                        value={editingSubCat.name}
+                                        onChange={(e) => setEditingSubCat({ ...editingSubCat, name: e.target.value })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') { e.preventDefault(); saveSub(); }
+                                          if (e.key === 'Escape') setEditingSubCat(null);
+                                        }}
+                                      />
+                                      <button type="button" className="btn btn-sm btn-primary" style={{ background: '#123b36', padding: '4px 8px', fontSize: '0.76rem' }} onClick={saveSub}>
+                                        Save
+                                      </button>
+                                      <button type="button" className="btn btn-sm btn-outline" style={{ padding: '4px 7px' }} title="Cancel" onClick={() => setEditingSubCat(null)}>
+                                        <X size={12} />
+                                      </button>
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <div key={sub.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '4px 8px', borderRadius: 8, background: '#f4f9f8', border: '1px solid var(--border)' }}>
+                                    <span style={{ fontSize: '0.84rem', fontWeight: 500, color: '#123b36', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub.name}</span>
+                                    <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-outline"
+                                        style={{ padding: '2px 7px', fontSize: '0.74rem' }}
+                                        onClick={() => setEditingSubCat({ categoryId: c.id, subId: sub.id, name: sub.name })}
+                                      >
+                                        Edit
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-sm btn-danger"
+                                        style={{ padding: '2px 6px' }}
+                                        title={`Delete sub-category "${sub.name}"`}
+                                        onClick={() => {
+                                          if (!window.confirm(`Delete sub-category "${sub.name}" from "${c.name}"?`)) return;
+                                          runAndReload(
+                                            () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories/${sub.id}`, { method: 'DELETE' }),
+                                            `Sub-category "${sub.name}" deleted.`
+                                          );
+                                        }}
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <input
+                              className="input"
+                              style={{ padding: '5px 8px', fontSize: '0.82rem', flex: 1, minWidth: 0 }}
+                              placeholder="Add sub-category..."
+                              value={newSubCatInputs[c.id] || ''}
+                              onChange={(e) => setNewSubCatInputs({ ...newSubCatInputs, [c.id]: e.target.value })}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const name = (newSubCatInputs[c.id] || '').trim();
+                                  if (!name) return;
+                                  runAndReload(
+                                    () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories`, {
+                                      method: 'POST',
+                                      body: JSON.stringify({ name }),
+                                    }),
+                                    `Sub-category "${name}" added!`
+                                  ).then(() => setNewSubCatInputs((prev) => ({ ...prev, [c.id]: '' })));
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline"
+                              style={{ padding: '4px 8px', flexShrink: 0 }}
+                              title="Add sub-category"
+                              onClick={() => {
+                                const name = (newSubCatInputs[c.id] || '').trim();
+                                if (!name) return;
+                                runAndReload(
+                                  () => adminRequest(pin, `/api/admin/categories/${c.id}/subcategories`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ name }),
+                                  }),
+                                  `Sub-category "${name}" added!`
+                                ).then(() => setNewSubCatInputs((prev) => ({ ...prev, [c.id]: '' })));
+                              }}
+                            >
+                              <Plus size={13} />
+                            </button>
                           </div>
-                        )}
+                        </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                           <span className="muted" style={{ fontSize: '0.78rem' }}>Blur input to auto-save</span>
                           <button

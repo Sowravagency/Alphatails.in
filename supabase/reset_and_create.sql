@@ -147,7 +147,7 @@ CREATE TABLE public.offers (
 CREATE TABLE public.orders (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL DEFAULT 'online',
-  user_id TEXT,
+  user_id TEXT REFERENCES public.users(id) ON DELETE SET NULL,
   customer_name TEXT NOT NULL,
   phone TEXT DEFAULT '',
   email TEXT DEFAULT '',
@@ -168,7 +168,7 @@ CREATE TABLE public.orders (
 -- 11. BOOKINGS (grooming appointments + doctor consultation)
 CREATE TABLE public.bookings (
   id TEXT PRIMARY KEY,
-  user_id TEXT,
+  user_id TEXT REFERENCES public.users(id) ON DELETE SET NULL,
   customer_name TEXT NOT NULL,
   phone TEXT DEFAULT '',
   email TEXT DEFAULT '',

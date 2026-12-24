@@ -1,7 +1,7 @@
 import "../styles/cart.css";
 import { useState, useEffect } from 'react';
 import { X, Plus, Minus, Trash2, CheckCircle2, PawPrint } from 'lucide-react';
-import { createOrder, validateCoupon, formatINR } from '../api.js';
+import { createOrder, validateCoupon, createCashfreeOrder, verifyCashfreePayment, formatINR } from '../api.js';
 import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
 import AddressAutocomplete from './AddressAutocomplete.jsx';
 
@@ -32,6 +32,7 @@ export default function CartDrawer({
   const [couponError, setCouponError] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [deliveryCoords, setDeliveryCoords] = useState(null);
+  const [cashfreeSession, setCashfreeSession] = useState(null);
 
   useEffect(() => {
     if (user) {
@@ -94,6 +95,22 @@ export default function CartDrawer({
     }
     setSubmitting(true);
     try {
+      // Cashfree Online Payment flow
+      if (form.paymentMethod === 'Online Payment (Cashfree)') {
+        const cf = await createCashfreeOrder(
+          {
+            ...form,
+            deliveryCoords,
+            couponCode: appliedCoupon?.coupon?.code || '',
+            items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
+          },
+          authToken
+        );
+        setCashfreeSession(cf);
+        setSubmitting(false);
+        return;
+      }
+
       const order = await createOrder(
         {
           ...form,
@@ -116,8 +133,46 @@ export default function CartDrawer({
     }
   }
 
+  async function handleConfirmCashfree(simStatus) {
+    if (!cashfreeSession) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const verified = await verifyCashfreePayment(
+        { cfOrderId: cashfreeSession.orderId, status: simStatus },
+        authToken
+      );
+      if (!verified.verified) {
+        setError(verified.error || 'Payment not verified.');
+        return;
+      }
+      const order = await createOrder(
+        {
+          ...form,
+          paymentMethod: `Cashfree Online (${verified.paymentRef})`,
+          deliveryCoords,
+          couponCode: appliedCoupon?.coupon?.code || '',
+          items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
+        },
+        authToken
+      );
+      setPlacedOrder(order);
+      setCashfreeSession(null);
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setDeliveryCoords(null);
+      onClear();
+      onOrderSuccess();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function handleClose() {
     setPlacedOrder(null);
+    setCashfreeSession(null);
     setError('');
     setCouponError('');
     onClose();
@@ -305,6 +360,7 @@ export default function CartDrawer({
                 >
                   <option>Cash on Delivery</option>
                   <option>UPI on Delivery</option>
+                  <option>Online Payment (Cashfree)</option>
                   <option>Store Pickup</option>
                 </select>
               </div>
@@ -359,8 +415,44 @@ export default function CartDrawer({
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
-                {submitting ? 'Placing Order...' : `Checkout & Place Order (${formatINR(total)})`}
+              {cashfreeSession && (
+                <div className="alert alert-info" style={{ display: 'grid', gap: 10 }}>
+                  <div>
+                    <strong>Cashfree Payment ({cashfreeSession.mode === 'sandbox-demo' ? 'Sandbox Demo Mode' : cashfreeSession.mode})</strong>
+                    <p style={{ fontSize: '0.84rem', marginTop: 4 }}>
+                      Order Ref: <code>{cashfreeSession.orderId}</code> • Payable: <strong>{formatINR(cashfreeSession.amount)}</strong>
+                    </p>
+                    {cashfreeSession.message && (
+                      <p style={{ fontSize: '0.78rem', marginTop: 4 }}>{cashfreeSession.message}</p>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={submitting}
+                      onClick={() => handleConfirmCashfree('PAID')}
+                    >
+                      {submitting ? 'Verifying...' : 'Simulate Paid & Place Order'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      disabled={submitting}
+                      onClick={() => { setCashfreeSession(null); setError('Payment cancelled.'); }}
+                    >
+                      Cancel Payment
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting || Boolean(cashfreeSession)}>
+                {submitting
+                  ? 'Placing Order...'
+                  : form.paymentMethod === 'Online Payment (Cashfree)'
+                    ? `Pay via Cashfree (${formatINR(total)})`
+                    : `Checkout & Place Order (${formatINR(total)})`}
               </button>
             </form>
           </>

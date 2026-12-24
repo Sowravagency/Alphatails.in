@@ -2,16 +2,20 @@ import "./account.css";
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2, Download } from 'lucide-react';
-import { authLogin, authSignup, authMe, deleteAccount, formatINR } from '../../api.js';
+import { authLogin, authSignup, authMe, authForgotPassword, authResetPassword, cancelOrder, deleteAccount, formatINR } from '../../api.js';
 
 export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, onLogout }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectPath = searchParams.get('redirect') || '/';
 
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
   const [dpdpConsent, setDpdpConsent] = useState(false);
+  const [resetStep, setResetStep] = useState(1);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [resetNotice, setResetNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState({ orders: [], bookings: [] });
@@ -51,6 +55,51 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
       navigate('/', { replace: true });
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function handleCancelOrder(orderId) {
+    if (!window.confirm(`Cancel order ${orderId}? Stock will be automatically restored.`)) return;
+    setError('');
+    try {
+      await cancelOrder(orderId, token);
+      const res = await authMe(token);
+      setHistory({ orders: res.orders || [], bookings: res.bookings || [] });
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleForgotPasswordSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setResetNotice('');
+    setSubmitting(true);
+    try {
+      if (resetStep === 1) {
+        const res = await authForgotPassword(form.email);
+        setResetNotice(
+          res.demoResetCode
+            ? `${res.message} Demo code: ${res.demoResetCode}`
+            : res.message
+        );
+        setResetStep(2);
+      } else {
+        const res = await authResetPassword({
+          email: form.email,
+          code: resetCode,
+          newPassword,
+        });
+        setResetNotice(res.message);
+        setResetStep(1);
+        setResetCode('');
+        setNewPassword('');
+        setMode('login');
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -157,20 +206,41 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 10 }}>
-                  {history.orders.map((o) => (
+                  {history.orders.map((o) => {
+                    const canCancel = o.status === 'pending' || o.status === 'processing';
+                    const isLocked = o.status === 'packed' || o.status === 'shipped' || o.status === 'completed';
+                    return (
                     <div key={o.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <strong>{o.id}</strong>
-                        <span className={`badge badge-${o.status}`}>{o.status}</span>
+                        <span className={`badge badge-${o.status === 'packed' || o.status === 'shipped' ? 'confirmed' : o.status}`}>
+                          {o.status}
+                        </span>
                       </div>
                       <div className="muted" style={{ fontSize: '0.84rem', marginTop: 4 }}>
                         {o.items.map((it) => `${it.name} ×${it.qty}`).join(', ')}
                       </div>
-                      <div style={{ marginTop: 4, fontWeight: 700, color: 'var(--brand)' }}>
-                        {formatINR(o.total)}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                        <span style={{ fontWeight: 700, color: 'var(--brand)' }}>
+                          {formatINR(o.total)}
+                        </span>
+                        {canCancel ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => handleCancelOrder(o.id)}
+                          >
+                            Cancel Order
+                          </button>
+                        ) : isLocked ? (
+                          <button type="button" className="btn btn-sm btn-outline" disabled title="Order is already packed">
+                            Cannot Cancel ({o.status})
+                          </button>
+                        ) : null}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -214,7 +284,62 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
           </div>
 
           {error && <div className="alert alert-error">{error}</div>}
+          {resetNotice && <div className="alert alert-success">{resetNotice}</div>}
 
+          {mode === 'forgot' ? (
+            <form onSubmit={handleForgotPasswordSubmit}>
+              <div className="form-group">
+                <label>Registered Email Address *</label>
+                <input
+                  type="email"
+                  className="input"
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="you@example.com"
+                  disabled={resetStep === 2}
+                />
+              </div>
+              {resetStep === 2 && (
+                <>
+                  <div className="form-group">
+                    <label>6-Digit Reset Code *</label>
+                    <input
+                      className="input"
+                      required
+                      maxLength={6}
+                      value={resetCode}
+                      onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                      placeholder="Enter 6-digit code"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>New Password *</label>
+                    <input
+                      type="password"
+                      className="input"
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                    />
+                  </div>
+                </>
+              )}
+              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
+                {submitting ? 'Please wait...' : resetStep === 1 ? 'Send Reset Code' : 'Reset Password'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ width: '100%', marginTop: 10 }}
+                onClick={() => { setMode('login'); setResetStep(1); setError(''); }}
+              >
+                ← Back to Log In
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit}>
             {mode === 'signup' && (
               <>
@@ -283,10 +408,23 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
               </label>
             )}
 
+            {mode === 'login' && (
+              <div style={{ textAlign: 'right', marginTop: -6, marginBottom: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => { setMode('forgot'); setResetStep(1); setError(''); setResetNotice(''); }}
+                  style={{ background: 'none', border: 'none', color: 'var(--brand)', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Forgot Password?
+                </button>
+              </div>
+            )}
+
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
               {submitting ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}
             </button>
           </form>
+          )}
         </div>
       </div>
     </section>

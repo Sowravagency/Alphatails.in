@@ -55,6 +55,43 @@ export function deleteAccount(token) {
   });
 }
 
+export function authForgotPassword(email) {
+  return apiRequest('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function authResetPassword(payload) {
+  return apiRequest('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelOrder(orderId, token) {
+  return apiRequest(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+    headers: token ? { 'x-auth-token': token } : {},
+  });
+}
+
+export function createCashfreeOrder(payload, token) {
+  return apiRequest('/api/payments/cashfree/create-order', {
+    method: 'POST',
+    headers: token ? { 'x-auth-token': token } : {},
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyCashfreePayment(payload, token) {
+  return apiRequest('/api/payments/cashfree/verify', {
+    method: 'POST',
+    headers: token ? { 'x-auth-token': token } : {},
+    body: JSON.stringify(payload),
+  });
+}
+
 export function createBooking(payload, token) {
   return apiRequest('/api/bookings', {
     method: 'POST',

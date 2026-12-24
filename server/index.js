@@ -207,6 +207,56 @@ app.get('/api/auth/me', async (req, res) => {
   res.json({ user: sanitizeUser(user), orders: myOrders, bookings: myBookings });
 });
 
+// Auth: Forgot Password (generates 6-digit OTP valid for 15 minutes)
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ error: 'Please enter your email address.' });
+  const adminEmail = (db.settings.adminEmail || ADMIN_EMAIL).toLowerCase();
+  if (email === adminEmail) {
+    return res.status(403).json({ error: 'Admin PIN resets are managed in server environment variables.' });
+  }
+  const user = db.users.find((u) => u.email === email);
+  if (!user) {
+    return res.json({ ok: true, message: 'If an account exists for this email, a 6-digit reset code has been generated.' });
+  }
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  const code = String(100000 + (arr[0] % 900000));
+  user.resetCode = code;
+  user.resetExpiresAt = Date.now() + 15 * 60 * 1000;
+  await writeDB(db);
+  const payload = { ok: true, message: 'A 6-digit password reset code has been generated (valid for 15 minutes).' };
+  if (!process.env.EMAIL_API_KEY) payload.demoResetCode = code;
+  res.json(payload);
+});
+
+// Auth: Reset Password with 6-digit code
+app.post('/api/auth/reset-password', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+  if (!email || !code || newPassword.length < 6) {
+    return res.status(400).json({ error: 'Email, 6-digit reset code, and a new password (6+ characters) are required.' });
+  }
+  const user = db.users.find((u) => u.email === email);
+  if (!user || !user.resetCode || !user.resetExpiresAt || Date.now() > user.resetExpiresAt) {
+    return res.status(400).json({ error: 'Reset code is invalid or expired. Please request a new code.' });
+  }
+  if (!timingSafeEqual(code, user.resetCode)) {
+    return res.status(400).json({ error: 'Incorrect reset code.' });
+  }
+  user.passwordHash = await hashPassword(newPassword);
+  delete user.resetCode;
+  delete user.resetExpiresAt;
+  for (const [tok, uid] of Object.entries(db.sessions)) {
+    if (uid === user.id) delete db.sessions[tok];
+  }
+  await writeDB(db);
+  res.json({ ok: true, message: 'Password updated! You can now log in with your new password.' });
+});
+
 // Auth: Logout
 app.post('/api/auth/logout', async (req, res) => {
   const db = ensureShape(await readDB());
@@ -425,6 +475,80 @@ app.post('/api/orders', async (req, res) => {
   if (result.error) return res.status(result.statusCode).json({ error: result.error });
   await writeDB(db);
   res.status(201).json(result.order);
+});
+
+// Protected: Customer Cancel Order (blocked once packed / shipped / completed)
+app.post('/api/orders/:id/cancel', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) return res.status(401).json({ error: 'Please log in to cancel an order.' });
+  const order = db.orders.find((o) => o.id === req.params.id);
+  if (!order) return res.status(404).json({ error: 'Order not found.' });
+  const isOwner = order.userId === user.id || (order.email && order.email.toLowerCase() === user.email);
+  if (!isOwner) return res.status(403).json({ error: 'Not authorized to cancel this order.' });
+  if (!['pending', 'processing'].includes(order.status)) {
+    return res.status(409).json({ error: `This order cannot be cancelled because it is already "${order.status}".` });
+  }
+  for (const line of order.items) {
+    const prod = db.products.find((p) => p.id === line.productId);
+    if (prod) prod.stock += line.qty;
+  }
+  order.status = 'cancelled';
+  await writeDB(db);
+  res.json(order);
+});
+
+// Cashfree Payment Gateway (Sandbox Dummy Fallback)
+app.post('/api/payments/cashfree/create-order', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) return res.status(401).json({ error: 'Please log in before making a payment.' });
+  const { address, deliveryCoords, items, couponCode } = req.body || {};
+  if (!address?.trim()) return res.status(400).json({ error: 'Delivery address is required.' });
+  let subtotal = 0;
+  const resolvedItems = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    const qty = Number(item.qty);
+    const prod = db.products.find((p) => p.id === item.productId && p.active !== false);
+    if (!prod || !Number.isInteger(qty) || qty <= 0) return res.status(400).json({ error: 'Invalid cart item.' });
+    if (prod.stock < qty) return res.status(409).json({ error: `Insufficient stock for ${prod.name}.` });
+    const bestOffer = getActiveOfferForProduct(prod, db.offers);
+    const unitPrice = bestOffer ? bestOffer.finalPrice : prod.price;
+    resolvedItems.push({ productId: prod.id, weight: prod.weight || '', qty, price: unitPrice });
+    subtotal += unitPrice * qty;
+  }
+  if (resolvedItems.length === 0) return res.status(400).json({ error: 'Cart is empty.' });
+  let discountAmount = 0;
+  if (couponCode) {
+    const check = computeCouponDiscount(db, couponCode, subtotal);
+    if (check.error) return res.status(check.statusCode).json({ error: check.error });
+    discountAmount = check.discountAmount;
+  }
+  const deliveryInfo = calculateDeliveryFee({
+    coords: deliveryCoords,
+    paymentMethod: 'Online Payment (Cashfree)',
+    items: resolvedItems,
+  });
+  const amount = Math.max(1, subtotal - discountAmount + (deliveryInfo.fee || 0));
+  const cfOrderId = generateId('CF');
+  res.json({
+    mode: 'sandbox-demo',
+    orderId: cfOrderId,
+    paymentSessionId: `demo_session_${cfOrderId}`,
+    amount,
+    message: 'Cashfree Sandbox Demo Mode active (using dummy credentials).',
+  });
+});
+
+app.post('/api/payments/cashfree/verify', async (req, res) => {
+  const db = ensureShape(await readDB());
+  const user = getSessionUser(db, req);
+  if (!user) return res.status(401).json({ error: 'Not logged in.' });
+  const { cfOrderId, status } = req.body || {};
+  if (!cfOrderId || status !== 'PAID') {
+    return res.status(400).json({ verified: false, error: 'Sandbox payment cancelled.' });
+  }
+  res.json({ verified: true, paymentRef: `${cfOrderId}-DEMO`, status: 'PAID' });
 });
 
 // Contact form inquiry
@@ -731,7 +855,7 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   if (!order) return res.status(404).json({ error: 'Order not found.' });
 
   const nextStatus = req.body?.status;
-  if (!['pending', 'processing', 'completed', 'cancelled'].includes(nextStatus)) {
+  if (!['pending', 'processing', 'packed', 'shipped', 'completed', 'cancelled'].includes(nextStatus)) {
     return res.status(400).json({ error: 'Invalid order status.' });
   }
   if (order.status !== 'cancelled' && nextStatus === 'cancelled') {

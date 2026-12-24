@@ -386,6 +386,60 @@ export async function onRequest(context) {
       return jsonResponse({ user: sanitizeUser(user), orders: myOrders, bookings: myBookings });
     }
 
+    // Auth: Forgot Password (generates 6-digit OTP valid for 15 minutes)
+    if (method === 'POST' && route === '/auth/forgot-password') {
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email) return jsonResponse({ error: 'Please enter your email address.' }, 400);
+      if (email === getAdminEmail(db)) {
+        return jsonResponse({ error: 'Admin PIN resets are managed securely in Cloudflare Variables.' }, 403);
+      }
+      const user = db.users.find((u) => u.email === email);
+      if (!user) {
+        return jsonResponse({ ok: true, message: 'If an account exists for this email, a 6-digit reset code has been generated.' });
+      }
+      const arr = new Uint32Array(1);
+      crypto.getRandomValues(arr);
+      const code = String(100000 + (arr[0] % 900000));
+      user.resetCode = code;
+      user.resetExpiresAt = Date.now() + 15 * 60 * 1000;
+      await writeKV(env, db);
+      const resPayload = {
+        ok: true,
+        message: 'A 6-digit password reset code has been generated (valid for 15 minutes).',
+      };
+      // Include demo code only while no email provider key is configured
+      if (!env.EMAIL_API_KEY) {
+        resPayload.demoResetCode = code;
+      }
+      return jsonResponse(resPayload);
+    }
+
+    // Auth: Reset Password with 6-digit code
+    if (method === 'POST' && route === '/auth/reset-password') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const code = String(body.code || '').trim();
+      const newPassword = String(body.newPassword || '');
+      if (!email || !code || newPassword.length < 6) {
+        return jsonResponse({ error: 'Email, 6-digit reset code, and a new password (6+ characters) are required.' }, 400);
+      }
+      const user = db.users.find((u) => u.email === email);
+      if (!user || !user.resetCode || !user.resetExpiresAt || Date.now() > user.resetExpiresAt) {
+        return jsonResponse({ error: 'Reset code is invalid or expired. Please request a new code.' }, 400);
+      }
+      if (!timingSafeEqual(code, user.resetCode)) {
+        return jsonResponse({ error: 'Incorrect reset code.' }, 400);
+      }
+      user.passwordHash = await hashPassword(newPassword);
+      delete user.resetCode;
+      delete user.resetExpiresAt;
+      // Invalidate all existing sessions for security
+      for (const [tok, uid] of Object.entries(db.sessions)) {
+        if (uid === user.id) delete db.sessions[tok];
+      }
+      await writeKV(env, db);
+      return jsonResponse({ ok: true, message: 'Password updated! You can now log in with your new password.' });
+    }
+
     // Auth: Logout
     if (method === 'POST' && route === '/auth/logout') {
       const token = request.headers.get('x-auth-token') || '';
@@ -513,6 +567,153 @@ export async function onRequest(context) {
       if (result.error) return jsonResponse({ error: result.error }, result.statusCode);
       await writeKV(env, db);
       return jsonResponse(result.order, 201);
+    }
+
+    // Protected: Customer Cancel Order (blocked once order is packed / shipped / completed)
+    const custCancelMatch = route.match(/^\/orders\/([^/]+)\/cancel$/);
+    if (custCancelMatch && method === 'POST') {
+      const user = getSessionUser(db, request);
+      if (!user) return jsonResponse({ error: 'Please log in to cancel an order.' }, 401);
+      const order = db.orders.find((o) => o.id === custCancelMatch[1]);
+      if (!order) return jsonResponse({ error: 'Order not found.' }, 404);
+      const isOwner = order.userId === user.id || (order.email && order.email.toLowerCase() === user.email);
+      if (!isOwner) return jsonResponse({ error: 'Not authorized to cancel this order.' }, 403);
+      if (!['pending', 'processing'].includes(order.status)) {
+        return jsonResponse(
+          { error: `This order cannot be cancelled because it is already "${order.status}".` },
+          409
+        );
+      }
+      for (const line of order.items) {
+        const prod = db.products.find((p) => p.id === line.productId);
+        if (prod) prod.stock += line.qty;
+      }
+      order.status = 'cancelled';
+      await writeKV(env, db);
+      return jsonResponse(order);
+    }
+
+    // Cashfree Payment Gateway (Server-side, Sandbox Dummy Credentials Fallback)
+    if (method === 'POST' && route === '/payments/cashfree/create-order') {
+      const user = getSessionUser(db, request);
+      if (!user) return jsonResponse({ error: 'Please log in before making a payment.' }, 401);
+      const { customerName, phone, email, address, deliveryCoords, items, couponCode } = body;
+      if (!address?.trim()) return jsonResponse({ error: 'Delivery address is required.' }, 400);
+
+      // Recalculate exact payable total on server (never trust client amount!)
+      let subtotal = 0;
+      const resolvedItems = [];
+      for (const item of Array.isArray(items) ? items : []) {
+        const qty = Number(item.qty);
+        const prod = db.products.find((p) => p.id === item.productId && p.active !== false);
+        if (!prod || !Number.isInteger(qty) || qty <= 0) {
+          return jsonResponse({ error: 'Invalid cart item.' }, 400);
+        }
+        if (prod.stock < qty) {
+          return jsonResponse({ error: `Insufficient stock for ${prod.name}.` }, 409);
+        }
+        const bestOffer = getActiveOfferForProduct(prod, db.offers);
+        const unitPrice = bestOffer ? bestOffer.finalPrice : prod.price;
+        resolvedItems.push({ productId: prod.id, weight: prod.weight || '', qty, price: unitPrice });
+        subtotal += unitPrice * qty;
+      }
+      if (resolvedItems.length === 0) return jsonResponse({ error: 'Cart is empty.' }, 400);
+      let discountAmount = 0;
+      if (couponCode) {
+        const check = computeCouponDiscount(db, couponCode, subtotal);
+        if (check.error) return jsonResponse({ error: check.error }, check.statusCode);
+        discountAmount = check.discountAmount;
+      }
+      const deliveryInfo = calculateDeliveryFee({
+        coords: deliveryCoords,
+        paymentMethod: 'Online Payment (Cashfree)',
+        items: resolvedItems,
+      });
+      const amount = Math.max(1, subtotal - discountAmount + (deliveryInfo.fee || 0));
+      const cfOrderId = generateId('CF');
+      const appId = env.CASHFREE_APP_ID || 'TEST_DUMMY_APP_ID';
+      const secretKey = env.CASHFREE_SECRET_KEY || 'TEST_DUMMY_SECRET_KEY';
+      const isLiveConfigured = appId !== 'TEST_DUMMY_APP_ID' && secretKey !== 'TEST_DUMMY_SECRET_KEY';
+
+      if (isLiveConfigured) {
+        const cfEnv = (env.CASHFREE_ENV || 'sandbox').toLowerCase();
+        const cfBase = cfEnv === 'production'
+          ? 'https://api.cashfree.com/pg/orders'
+          : 'https://sandbox.cashfree.com/pg/orders';
+        const cfRes = await fetch(cfBase, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-client-id': appId,
+            'x-client-secret': secretKey,
+            'x-api-version': '2023-08-01',
+          },
+          body: JSON.stringify({
+            order_id: cfOrderId,
+            order_amount: amount,
+            order_currency: 'INR',
+            customer_details: {
+              customer_id: user.id,
+              customer_name: (customerName || user.name).trim(),
+              customer_email: (email || user.email).trim(),
+              customer_phone: (phone || user.phone || '9999999999').replace(/\D/g, '').slice(-10) || '9999999999',
+            },
+          }),
+        });
+        const cfData = await cfRes.json().catch(() => ({}));
+        if (!cfRes.ok) {
+          return jsonResponse({ error: cfData.message || 'Cashfree order creation failed.' }, 502);
+        }
+        return jsonResponse({
+          mode: cfEnv,
+          orderId: cfOrderId,
+          paymentSessionId: cfData.payment_session_id,
+          amount,
+        });
+      }
+
+      // Dummy Sandbox Mode (safe for testing before adding real Cashfree keys)
+      return jsonResponse({
+        mode: 'sandbox-demo',
+        orderId: cfOrderId,
+        paymentSessionId: `demo_session_${cfOrderId}`,
+        amount,
+        message: 'Cashfree Sandbox Demo Mode active (using dummy credentials).',
+      });
+    }
+
+    if (method === 'POST' && route === '/payments/cashfree/verify') {
+      const user = getSessionUser(db, request);
+      if (!user) return jsonResponse({ error: 'Not logged in.' }, 401);
+      const { cfOrderId, status } = body;
+      if (!cfOrderId) return jsonResponse({ error: 'Missing Cashfree order ID.' }, 400);
+      const appId = env.CASHFREE_APP_ID || 'TEST_DUMMY_APP_ID';
+      const secretKey = env.CASHFREE_SECRET_KEY || 'TEST_DUMMY_SECRET_KEY';
+      const isLiveConfigured = appId !== 'TEST_DUMMY_APP_ID' && secretKey !== 'TEST_DUMMY_SECRET_KEY';
+
+      if (isLiveConfigured) {
+        const cfEnv = (env.CASHFREE_ENV || 'sandbox').toLowerCase();
+        const cfBase = cfEnv === 'production'
+          ? `https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}`
+          : `https://sandbox.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}`;
+        const cfRes = await fetch(cfBase, {
+          headers: {
+            'x-client-id': appId,
+            'x-client-secret': secretKey,
+            'x-api-version': '2023-08-01',
+          },
+        });
+        const cfData = await cfRes.json().catch(() => ({}));
+        if (!cfRes.ok || cfData.order_status !== 'PAID') {
+          return jsonResponse({ verified: false, error: 'Payment not completed yet.' }, 400);
+        }
+        return jsonResponse({ verified: true, paymentRef: cfOrderId, status: 'PAID' });
+      }
+
+      if (status !== 'PAID') {
+        return jsonResponse({ verified: false, error: 'Sandbox payment cancelled.' }, 400);
+      }
+      return jsonResponse({ verified: true, paymentRef: `${cfOrderId}-DEMO`, status: 'PAID' });
     }
 
     // Public: Contact
@@ -834,7 +1035,7 @@ export async function onRequest(context) {
         const order = db.orders.find((o) => o.id === ordMatch[1]);
         if (!order) return jsonResponse({ error: 'Order not found.' }, 404);
         const nextStatus = body.status;
-        if (!['pending', 'processing', 'completed', 'cancelled'].includes(nextStatus)) {
+        if (!['pending', 'processing', 'packed', 'shipped', 'completed', 'cancelled'].includes(nextStatus)) {
           return jsonResponse({ error: 'Invalid order status.' }, 400);
         }
         if (order.status !== 'cancelled' && nextStatus === 'cancelled') {

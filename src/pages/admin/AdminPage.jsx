@@ -848,6 +848,8 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                           >
                             <option value="pending">Pending</option>
                             <option value="processing">Processing</option>
+                            <option value="packed">Packed (Lock Cancel)</option>
+                            <option value="shipped">Shipped</option>
                             <option value="completed">Completed</option>
                             <option value="cancelled">Cancelled (Restock)</option>
                           </select>

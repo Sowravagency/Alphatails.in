@@ -1,5 +1,5 @@
 import "./admin.css";
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, LogOut, Calendar, ShoppingBag, Package,
@@ -1363,75 +1363,6 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                 </div>
               </div>
 
-              {editingService && (
-                <div className="card" style={{ borderColor: '#123b36', borderWidth: 2 }}>
-                  <h3 style={{ marginBottom: 12 }}>Edit Service: {editingService.name}</h3>
-                  <div className="grid-3" style={{ gap: 12 }}>
-                    <div className="form-group">
-                      <label>Service Name</label>
-                      <input className="input" value={editingService.name} onChange={(e) => setEditingService({ ...editingService, name: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Category</label>
-                      <select
-                        className="select"
-                        value={editingService.categoryId}
-                        onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value, subCategoryId: '' })}
-                      >
-                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
-                    </div>
-                    <div className="form-group">
-                      <label>Sub-Category (optional)</label>
-                      <select
-                        className="select"
-                        value={editingService.subCategoryId || ''}
-                        onChange={(e) => setEditingService({ ...editingService, subCategoryId: e.target.value })}
-                      >
-                        <option value="">None</option>
-                        {(categories.find((c) => c.id === editingService.categoryId)?.subCategories || []).map((sub) => (
-                          <option key={sub.id} value={sub.id}>{sub.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <label>Description</label>
-                    <input className="input" value={editingService.description} onChange={(e) => setEditingService({ ...editingService, description: e.target.value })} />
-                  </div>
-                  <div className="form-group">
-                    <label>Size Prices (₹)</label>
-                    <div className="grid-2" style={{ gap: 10 }}>
-                      {Object.entries(editingService.prices).map(([sizeKey, val]) => (
-                        <div key={sizeKey} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <span style={{ minWidth: 140, fontWeight: 600, fontSize: '0.88rem' }}>{sizeKey}</span>
-                          <input type="number" className="input" value={val} onChange={(e) => setEditingService({ ...editingService, prices: { ...editingService.prices, [sizeKey]: Number(e.target.value) } })} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      style={{ background: '#123b36' }}
-                      onClick={() =>
-                        runAndReload(
-                          () => adminRequest(pin, `/api/admin/services/${editingService.id}`, {
-                            method: 'PUT',
-                            body: JSON.stringify(editingService),
-                          }),
-                          'Service & prices updated!'
-                        ).then(() => setEditingService(null))
-                      }
-                    >
-                      Save Service
-                    </button>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingService(null)}>Cancel</button>
-                  </div>
-                </div>
-              )}
-
               <div className="card">
                 <h3 style={{ marginBottom: 12 }}>Add New Service</h3>
                 <form
@@ -1560,30 +1491,117 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                     {services.map((s) => {
                       const cat = categories.find((c) => c.id === s.categoryId);
                       const sub = (cat?.subCategories || []).find((sc) => sc.id === s.subCategoryId);
+                      const isEditing = editingService?.id === s.id;
                       return (
-                        <tr key={s.id}>
-                          <td>
-                            <strong>{s.name}</strong>
-                            <div className="muted" style={{ fontSize: '0.8rem' }}>{s.description}</div>
-                          </td>
-                          <td>
-                            <div>{cat?.name || s.categoryId}</div>
-                            {sub && <span className="badge badge-teal" style={{ marginTop: 4 }}>{sub.name}</span>}
-                          </td>
-                          <td>
-                            {Object.entries(s.prices).map(([k, v]) => (
-                              <div key={k} style={{ fontSize: '0.84rem' }}>{k}: <strong>{formatINR(v)}</strong></div>
-                            ))}
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditingService(s)}>Edit</button>
-                              <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/services/${s.id}`, { method: 'DELETE' }), 'Service removed.')}>
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                        <Fragment key={s.id}>
+                          <tr style={isEditing ? { background: '#eef5f4' } : undefined}>
+                            <td>
+                              <strong>{s.name}</strong>
+                              <div className="muted" style={{ fontSize: '0.8rem' }}>{s.description}</div>
+                            </td>
+                            <td>
+                              <div>{cat?.name || s.categoryId}</div>
+                              {sub && <span className="badge badge-teal" style={{ marginTop: 4 }}>{sub.name}</span>}
+                            </td>
+                            <td>
+                              {Object.entries(s.prices).map(([k, v]) => (
+                                <div key={k} style={{ fontSize: '0.84rem' }}>{k}: <strong>{formatINR(v)}</strong></div>
+                              ))}
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 8 }}>
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm ${isEditing ? 'btn-primary' : 'btn-outline'}`}
+                                  style={isEditing ? { background: '#123b36' } : undefined}
+                                  onClick={() => setEditingService(isEditing ? null : { ...s, prices: { ...s.prices } })}
+                                >
+                                  {isEditing ? 'Close' : 'Edit'}
+                                </button>
+                                <button type="button" className="btn btn-sm btn-danger" onClick={() => runAndReload(() => adminRequest(pin, `/api/admin/services/${s.id}`, { method: 'DELETE' }), 'Service removed.')}>
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {isEditing && (
+                            <tr style={{ background: '#f4f9f8' }}>
+                              <td colSpan={4} style={{ padding: 16 }}>
+                                <div style={{ border: '2px solid #123b36', borderRadius: 12, padding: 16, background: '#fff' }}>
+                                  <h4 style={{ marginBottom: 12 }}>Edit Service: {editingService.name}</h4>
+                                  <div className="grid-3" style={{ gap: 12 }}>
+                                    <div className="form-group">
+                                      <label>Service Name</label>
+                                      <input className="input" value={editingService.name} onChange={(e) => setEditingService({ ...editingService, name: e.target.value })} />
+                                    </div>
+                                    <div className="form-group">
+                                      <label>Category</label>
+                                      <select
+                                        className="select"
+                                        value={editingService.categoryId}
+                                        onChange={(e) => setEditingService({ ...editingService, categoryId: e.target.value, subCategoryId: '' })}
+                                      >
+                                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                      </select>
+                                    </div>
+                                    <div className="form-group">
+                                      <label>Sub-Category (optional)</label>
+                                      <select
+                                        className="select"
+                                        value={editingService.subCategoryId || ''}
+                                        onChange={(e) => setEditingService({ ...editingService, subCategoryId: e.target.value })}
+                                      >
+                                        <option value="">None</option>
+                                        {(categories.find((c) => c.id === editingService.categoryId)?.subCategories || []).map((sc) => (
+                                          <option key={sc.id} value={sc.id}>{sc.name}</option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  </div>
+                                  <div className="form-group">
+                                    <label>Description</label>
+                                    <input className="input" value={editingService.description} onChange={(e) => setEditingService({ ...editingService, description: e.target.value })} />
+                                  </div>
+                                  <div className="form-group">
+                                    <label>Size Prices (₹)</label>
+                                    <div className="grid-2" style={{ gap: 10 }}>
+                                      {Object.entries(editingService.prices).map(([sizeKey, val]) => (
+                                        <div key={sizeKey} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                          <span style={{ minWidth: 140, fontWeight: 600, fontSize: '0.88rem' }}>{sizeKey}</span>
+                                          <input
+                                            type="number"
+                                            className="input"
+                                            value={val}
+                                            onChange={(e) => setEditingService({ ...editingService, prices: { ...editingService.prices, [sizeKey]: Number(e.target.value) } })}
+                                          />
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                  <div style={{ display: 'flex', gap: 10 }}>
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      style={{ background: '#123b36' }}
+                                      onClick={() =>
+                                        runAndReload(
+                                          () => adminRequest(pin, `/api/admin/services/${editingService.id}`, {
+                                            method: 'PUT',
+                                            body: JSON.stringify(editingService),
+                                          }),
+                                          'Service & prices updated!'
+                                        ).then(() => setEditingService(null))
+                                      }
+                                    >
+                                      Save Service
+                                    </button>
+                                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditingService(null)}>Cancel</button>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>

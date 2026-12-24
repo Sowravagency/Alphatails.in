@@ -402,8 +402,8 @@ export default function HomePage({ data, onAddToCart }) {
                 <span><Clock size={16} /> Mon – Sun: 9:30 AM – 7:30 PM</span>
                 <span>
                   <Phone size={16} />{' '}
-                  <a href={`tel:${(settings.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 86392 15804').replace(/\s+/g, '')}`}>
-                    {settings.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 86392 15804'}
+                  <a href={`tel:${(settings.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 73960 54974').replace(/\s+/g, '')}`}>
+                    {settings.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 73960 54974'}
                   </a>
                 </span>
                 <span><ShieldCheck size={16} /> Vet-Supervised Care Available</span>

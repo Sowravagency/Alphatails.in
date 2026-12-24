@@ -87,7 +87,7 @@ export async function readSupabaseDB(env) {
     settings: {
       storeName: s.store_name || 'AlphaTails',
       tagline: s.tagline || 'Pet Care, Grooming & Essentials',
-      phone: s.phone || '+91 86392 15804',
+      phone: s.phone || '+91 73960 54974',
       email: s.email || 'alphatails.support@gmail.com',
       address: s.address || '18-2-268/12, Abbanna Colony Rd, opp. sonovision, Korlagunta, Tirupati, Andhra Pradesh 517501',
       adminEmail: s.admin_email || 'alphatails.support@gmail.com',
@@ -248,7 +248,7 @@ export async function writeSupabaseDB(env, db) {
     id: 'default',
     store_name: db.settings.storeName || 'AlphaTails',
     tagline: db.settings.tagline || '',
-    phone: db.settings.phone || '+91 86392 15804',
+    phone: db.settings.phone || '+91 73960 54974',
     email: db.settings.email || 'alphatails.support@gmail.com',
     address: db.settings.address || '',
     admin_email: db.settings.adminEmail || 'alphatails.support@gmail.com',

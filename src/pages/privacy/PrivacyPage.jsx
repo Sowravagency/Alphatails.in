@@ -3,7 +3,7 @@ import { ShieldCheck, Lock, Mail, Phone, MapPin, AlertTriangle, Clock, Users } f
 
 export default function PrivacyPage({ settings }) {
   const email = settings?.email || 'alphatails.support@gmail.com';
-  const phone = settings?.phone || '+91 86392 15804';
+  const phone = settings?.phone || '+91 73960 54974';
   const address =
     settings?.address ||
     '18-2-268/12, Abbanna Colony Rd, opp. sonovision, Korlagunta, Tirupati, Andhra Pradesh 517501';

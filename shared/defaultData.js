@@ -2,7 +2,7 @@ export const DEFAULT_DATA = {
   settings: {
     storeName: 'AlphaTails',
     tagline: 'Pet Care, Grooming & Essentials',
-    phone: '+91 86392 15804',
+    phone: '+91 73960 54974',
     email: 'alphatails.support@gmail.com',
     address: 'AlphaTails Pet Studio, Main Road, Bengaluru',
     adminEmail: 'alphatails.support@gmail.com',

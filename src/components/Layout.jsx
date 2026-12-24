@@ -44,7 +44,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
     setDrawerOpen(false);
   }
 
-  const rawPhone = settings?.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 86392 15804';
+  const rawPhone = settings?.phone && settings.phone !== '+91 98765 43210' ? settings.phone : '+91 73960 54974';
   const phoneHref = `tel:${rawPhone.replace(/\s+/g, '')}`;
   const supportEmail = settings?.email && settings.email !== 'hello@alphatails.in' ? settings.email : 'alphatails.support@gmail.com';
   const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(supportEmail)}`;

@@ -31,7 +31,7 @@ CREATE TABLE public.settings (
   id TEXT PRIMARY KEY DEFAULT 'default',
   store_name TEXT NOT NULL DEFAULT 'AlphaTails',
   tagline TEXT DEFAULT 'Pet Care, Grooming & Essentials',
-  phone TEXT DEFAULT '+91 86392 15804',
+  phone TEXT DEFAULT '+91 73960 54974',
   email TEXT DEFAULT 'alphatails.support@gmail.com',
   address TEXT DEFAULT '18-2-268/12, Abbanna Colony Rd, opp. sonovision, Korlagunta, Tirupati, Andhra Pradesh 517501',
   admin_email TEXT DEFAULT 'alphatails.support@gmail.com',

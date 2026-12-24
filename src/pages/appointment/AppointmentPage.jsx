@@ -400,7 +400,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                             required
                             value={form.phone}
                             onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                            placeholder="+91 86392 15804"
+                            placeholder="+91 73960 54974"
                           />
                         </div>
                       </div>

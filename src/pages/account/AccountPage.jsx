@@ -1,7 +1,7 @@
 import "./account.css";
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2, Download } from 'lucide-react';
+import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2, Download, Eye, EyeOff } from 'lucide-react';
 import { authLogin, authSignup, authMe, authForgotPassword, authResetPassword, cancelOrder, deleteAccount, formatINR } from '../../api.js';
 
 export default function AccountPage({ user, token, authLoading = false, onAuthSuccess, onAdminLogin, onLogout }) {
@@ -11,6 +11,8 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
 
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [dpdpConsent, setDpdpConsent] = useState(false);
   const [resetStep, setResetStep] = useState(1);
   const [resetCode, setResetCode] = useState('');
@@ -333,15 +335,37 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
                   </div>
                   <div className="form-group">
                     <label>New Password *</label>
-                    <input
-                      type="password"
-                      className="input"
-                      required
-                      minLength={6}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimum 6 characters"
-                    />
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        type={showNewPassword ? 'text' : 'password'}
+                        className="input"
+                        style={{ paddingRight: 42 }}
+                        required
+                        minLength={6}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        style={{
+                          position: 'absolute',
+                          right: 10,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'none',
+                          border: 'none',
+                          padding: 4,
+                          cursor: 'pointer',
+                          color: 'var(--ink-muted)',
+                          display: 'inline-flex',
+                        }}
+                      >
+                        {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -398,15 +422,37 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
 
             <div className="form-group">
               <label>Password *</label>
-              <input
-                type="password"
-                className="input"
-                required
-                minLength={mode === 'signup' ? 6 : 1}
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  className="input"
+                  style={{ paddingRight: 42 }}
+                  required
+                  minLength={mode === 'signup' ? 6 : 1}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    padding: 4,
+                    cursor: 'pointer',
+                    color: 'var(--ink-muted)',
+                    display: 'inline-flex',
+                  }}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </div>
 
             {mode === 'signup' && (

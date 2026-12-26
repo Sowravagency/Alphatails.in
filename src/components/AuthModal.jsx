@@ -1,17 +1,56 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { X, Lock } from 'lucide-react';
-import { authLogin, authSignup } from '../api.js';
+import { X, Lock, Eye, EyeOff } from 'lucide-react';
+import { authLogin, authSignup, authForgotPassword, authResetPassword } from '../api.js';
 
 export default function AuthModal({ open, title, subtitle, onClose, onAuthSuccess, onAdminLogin }) {
   const navigate = useNavigate();
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [showPassword, setShowPassword] = useState(false);
   const [dpdpConsent, setDpdpConsent] = useState(false);
+  const [resetStep, setResetStep] = useState(1);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [resetNotice, setResetNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   if (!open) return null;
+
+  async function handleForgotPasswordSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setResetNotice('');
+    setSubmitting(true);
+    try {
+      if (resetStep === 1) {
+        const res = await authForgotPassword(form.email);
+        setResetNotice(
+          res.demoResetCode
+            ? `${res.message} Demo code: ${res.demoResetCode}`
+            : res.message
+        );
+        setResetStep(2);
+      } else {
+        const res = await authResetPassword({
+          email: form.email,
+          code: resetCode,
+          newPassword,
+        });
+        setResetNotice(res.message);
+        setResetStep(1);
+        setResetCode('');
+        setNewPassword('');
+        setMode('login');
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -85,7 +124,84 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
+        {resetNotice && <div className="alert alert-success">{resetNotice}</div>}
 
+        {mode === 'forgot' ? (
+          <form onSubmit={handleForgotPasswordSubmit}>
+            <div className="form-group">
+              <label>Registered Email Address *</label>
+              <input
+                type="email"
+                className="input"
+                required
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="you@example.com"
+                disabled={resetStep === 2}
+              />
+            </div>
+            {resetStep === 2 && (
+              <>
+                <div className="form-group">
+                  <label>6-Digit Reset Code *</label>
+                  <input
+                    className="input"
+                    required
+                    maxLength={6}
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="Enter 6-digit code"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>New Password *</label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      className="input"
+                      style={{ paddingRight: 42 }}
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                      style={{
+                        position: 'absolute',
+                        right: 10,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        padding: 4,
+                        cursor: 'pointer',
+                        color: 'var(--ink-muted)',
+                        display: 'inline-flex',
+                      }}
+                    >
+                      {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
+              {submitting ? 'Please wait...' : resetStep === 1 ? 'Send Reset Code' : 'Reset Password'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => { setMode('login'); setResetStep(1); setError(''); }}
+            >
+              ← Back to Log In
+            </button>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit}>
           {mode === 'signup' && (
             <>
@@ -126,15 +242,37 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
 
           <div className="form-group">
             <label>Password *</label>
-            <input
-              type="password"
-              className="input"
-              required
-              minLength={mode === 'signup' ? 6 : 1}
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                className="input"
+                style={{ paddingRight: 42 }}
+                required
+                minLength={mode === 'signup' ? 6 : 1}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder={mode === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  padding: 4,
+                  cursor: 'pointer',
+                  color: 'var(--ink-muted)',
+                  display: 'inline-flex',
+                }}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
 
           {mode === 'signup' && (
@@ -154,10 +292,23 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
             </label>
           )}
 
+          {mode === 'login' && (
+            <div style={{ textAlign: 'right', marginTop: -6, marginBottom: 12 }}>
+              <button
+                type="button"
+                onClick={() => { setMode('forgot'); setResetStep(1); setError(''); setResetNotice(''); }}
+                style={{ background: 'none', border: 'none', color: 'var(--brand)', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Forgot Password?
+              </button>
+            </div>
+          )}
+
           <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
             {submitting ? 'Please wait...' : mode === 'login' ? 'Log In & Continue' : 'Sign Up & Continue'}
           </button>
         </form>
+        )}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { User, LogOut, Calendar, ShoppingBag, ArrowRight, Trash2, Download } from 'lucide-react';
 import { authLogin, authSignup, authMe, authForgotPassword, authResetPassword, cancelOrder, deleteAccount, formatINR } from '../../api.js';
 
-export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, onLogout }) {
+export default function AccountPage({ user, token, authLoading = false, onAuthSuccess, onAdminLogin, onLogout }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectPath = searchParams.get('redirect') || '/';
@@ -135,6 +135,24 @@ export default function AccountPage({ user, token, onAuthSuccess, onAdminLogin, 
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (token && !user && authLoading) {
+    return (
+      <section className="section">
+        <div className="container" style={{ maxWidth: 460 }}>
+          <div className="card" style={{ textAlign: 'center', padding: 36 }}>
+            <div className="card-icon" style={{ margin: '0 auto 12px' }}>
+              <User size={24} />
+            </div>
+            <h3>Loading your profile...</h3>
+            <p className="muted" style={{ marginTop: 6, fontSize: '0.9rem' }}>
+              Restoring your AlphaTails session.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   if (user && token) {

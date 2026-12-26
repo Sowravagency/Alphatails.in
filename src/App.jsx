@@ -17,6 +17,25 @@ import PrivacyPage from './pages/privacy/PrivacyPage.jsx';
 // 2-hour inactivity auto-logout (applies to BOTH Customer Profile & Admin Dashboard)
 const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 const LAST_ACTIVITY_KEY = 'at_last_activity';
+const STOREFRONT_CACHE_KEY = 'at_storefront_cache';
+const USER_CACHE_KEY = 'at_user_cache';
+
+function readCachedJson(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function isSessionExpired() {
   const last = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || 0);
@@ -34,7 +53,8 @@ function recordActivity() {
 
 export default function App() {
   const { pathname, search } = useLocation();
-  const [data, setData] = useState(null);
+  // Hydrate storefront immediately from cache to avoid blank/loading delay on refresh
+  const [data, setData] = useState(() => readCachedJson(STOREFRONT_CACHE_KEY));
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -62,6 +82,7 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => {
     if (isSessionExpired()) {
       localStorage.removeItem('at_user_token');
+      localStorage.removeItem(USER_CACHE_KEY);
       sessionStorage.removeItem('at_admin_pin');
       return '';
     }
@@ -74,7 +95,16 @@ export default function App() {
     }
     return sessionStorage.getItem('at_admin_pin') || '';
   });
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => {
+    if (isSessionExpired() || !localStorage.getItem('at_user_token')) {
+      return null;
+    }
+    return readCachedJson(USER_CACHE_KEY);
+  });
+  const [authLoading, setAuthLoading] = useState(() => {
+    const hasToken = !isSessionExpired() && Boolean(localStorage.getItem('at_user_token'));
+    return hasToken && !readCachedJson(USER_CACHE_KEY);
+  });
   const [authModal, setAuthModal] = useState({ open: false, title: '', subtitle: '' });
   const [sessionNotice, setSessionNotice] = useState('');
 
@@ -82,6 +112,7 @@ export default function App() {
     try {
       const res = await fetchStorefront();
       setData(res);
+      writeCachedJson(STOREFRONT_CACHE_KEY, res);
     } catch (err) {
       console.error('Failed to load storefront:', err);
     }
@@ -96,8 +127,10 @@ export default function App() {
       await authLogout(authToken).catch(() => {});
     }
     localStorage.removeItem('at_user_token');
+    localStorage.removeItem(USER_CACHE_KEY);
     setAuthToken('');
     setCurrentUser(null);
+    setAuthLoading(false);
   }, [authToken]);
 
   const handleAdminLogout = useCallback(() => {
@@ -139,24 +172,41 @@ export default function App() {
 
   useEffect(() => {
     if (!authToken) {
+      localStorage.removeItem(USER_CACHE_KEY);
       setCurrentUser(null);
+      setAuthLoading(false);
       return;
     }
+    let active = true;
     authMe(authToken)
-      .then((res) => setCurrentUser(res.user))
+      .then((res) => {
+        if (!active) return;
+        setCurrentUser(res.user);
+        writeCachedJson(USER_CACHE_KEY, res.user);
+      })
       .catch(() => {
+        if (!active) return;
         localStorage.removeItem('at_user_token');
+        localStorage.removeItem(USER_CACHE_KEY);
         setAuthToken('');
         setCurrentUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [authToken]);
 
   function handleAuthSuccess(token, user) {
     recordActivity();
     setSessionNotice('');
     localStorage.setItem('at_user_token', token);
+    writeCachedJson(USER_CACHE_KEY, user);
     setAuthToken(token);
     setCurrentUser(user);
+    setAuthLoading(false);
   }
 
   function handleAdminLogin(verifiedPin) {
@@ -273,6 +323,7 @@ export default function App() {
                       <AccountPage
                         user={currentUser}
                         token={authToken}
+                        authLoading={authLoading}
                         onAuthSuccess={handleAuthSuccess}
                         onAdminLogin={handleAdminLogin}
                         onLogout={handleLogout}

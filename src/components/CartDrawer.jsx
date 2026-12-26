@@ -3,6 +3,28 @@ import { useState, useEffect } from 'react';
 import { X, Plus, Minus, Trash2, CheckCircle2, PawPrint } from 'lucide-react';
 import { createOrder, validateCoupon, createCashfreeOrder, verifyCashfreePayment, formatINR } from '../api.js';
 import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
+
+function loadCashfreeSdk() {
+  return new Promise((resolve, reject) => {
+    if (typeof window !== 'undefined' && typeof window.Cashfree === 'function') {
+      resolve(window.Cashfree);
+      return;
+    }
+    const existing = document.querySelector('script[data-cashfree-sdk="v3"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Cashfree));
+      existing.addEventListener('error', () => reject(new Error('Failed to load Cashfree SDK.')));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+    script.async = true;
+    script.dataset.cashfreeSdk = 'v3';
+    script.onload = () => resolve(window.Cashfree);
+    script.onerror = () => reject(new Error('Failed to load Cashfree checkout. Please check your internet connection.'));
+    document.body.appendChild(script);
+  });
+}
 import AddressAutocomplete from './AddressAutocomplete.jsx';
 
 export default function CartDrawer({
@@ -106,6 +128,52 @@ export default function CartDrawer({
           },
           authToken
         );
+
+        // Real Cashfree Checkout (sandbox or production keys configured in Cloudflare)
+        if (cf.mode === 'sandbox' || cf.mode === 'production') {
+          const Cashfree = await loadCashfreeSdk();
+          const cashfree = Cashfree({ mode: cf.mode });
+          const result = await cashfree.checkout({
+            paymentSessionId: cf.paymentSessionId,
+            redirectTarget: '_modal',
+          });
+          if (result?.error) {
+            setError(result.error.message || 'Payment cancelled or failed.');
+            setSubmitting(false);
+            return;
+          }
+          // Verify payment status strictly on the server before creating the order
+          const verified = await verifyCashfreePayment(
+            { cfOrderId: cf.orderId, status: 'PAID' },
+            authToken
+          );
+          if (!verified.verified) {
+            setError(verified.error || 'Payment not completed or could not be verified.');
+            setSubmitting(false);
+            return;
+          }
+          const order = await createOrder(
+            {
+              ...form,
+              paymentMethod: `Cashfree Online (${verified.paymentRef})`,
+              deliveryCoords,
+              couponCode: appliedCoupon?.coupon?.code || '',
+              items: cart.map((c) => ({ productId: c.id, qty: c.qty })),
+            },
+            authToken
+          );
+          setPlacedOrder(order);
+          setCashfreeSession(null);
+          setAppliedCoupon(null);
+          setCouponInput('');
+          setDeliveryCoords(null);
+          onClear();
+          onOrderSuccess();
+          setSubmitting(false);
+          return;
+        }
+
+        // Built-in Sandbox Demo Mode fallback (when dummy keys are active)
         setCashfreeSession(cf);
         setSubmitting(false);
         return;

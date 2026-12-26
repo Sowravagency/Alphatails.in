@@ -309,24 +309,48 @@ app.post('/api/bookings', async (req, res) => {
     return res.status(401).json({ error: 'Please log in or sign up before booking a service slot.' });
   }
 
-  const { customerName, phone, email, petName, petBreed, serviceId, size, date, timeSlot, notes } = req.body || {};
-  if (!petName?.trim() || !serviceId || !date || !timeSlot) {
-    return res.status(400).json({ error: 'Please fill in all required booking fields.' });
+  const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, date, timeSlot, notes } = req.body || {};
+  const rawItems = Array.isArray(reqServices) && reqServices.length > 0
+    ? reqServices
+    : (serviceId ? [{ serviceId, size }] : []);
+  if (!petName?.trim() || rawItems.length === 0 || !date || !timeSlot) {
+    return res.status(400).json({ error: 'Please select at least one service and fill in all required booking fields.' });
+  }
+  if (rawItems.length > 20) {
+    return res.status(400).json({ error: 'You can book up to 20 services in a single appointment.' });
   }
 
-  const service = serviceId === 'doctor-consultation'
-    ? {
-        id: 'doctor-consultation',
-        categoryId: 'consultation',
-        name: 'Doctor Consultation (Dr. Arjun Nair)',
-        prices: { Standard: 499 },
-      }
-    : db.services.find((s) => s.id === serviceId && s.active !== false);
-  if (!service) return res.status(404).json({ error: 'Selected service is not available.' });
+  const seenIds = new Set();
+  const resolvedItems = [];
+  for (const item of rawItems) {
+    const sId = String(item?.serviceId || '').trim();
+    if (!sId || seenIds.has(sId)) continue;
+    seenIds.add(sId);
+    const service = sId === 'doctor-consultation'
+      ? {
+          id: 'doctor-consultation',
+          categoryId: 'consultation',
+          name: 'Doctor Consultation (Dr. Arjun Nair)',
+          prices: { Standard: 499 },
+        }
+      : db.services.find((s) => s.id === sId && s.active !== false);
+    if (!service) return res.status(404).json({ error: 'One or more selected services are not available.' });
+    const chosenSize = item?.size || Object.keys(service.prices)[0];
+    const itemPrice = service.prices[chosenSize];
+    if (typeof itemPrice !== 'number') return res.status(400).json({ error: `Invalid pet size selected for ${service.name}.` });
+    const category = db.categories.find((c) => c.id === service.categoryId);
+    resolvedItems.push({
+      serviceId: service.id,
+      serviceName: service.name,
+      categoryName: category?.name || service.categoryId,
+      size: chosenSize,
+      price: itemPrice,
+    });
+  }
+  if (resolvedItems.length === 0) {
+    return res.status(400).json({ error: 'Please select at least one valid service.' });
+  }
 
-  const chosenSize = size || Object.keys(service.prices)[0];
-  const price = service.prices[chosenSize];
-  if (typeof price !== 'number') return res.status(400).json({ error: 'Invalid pet size selected for this service.' });
   if (db.schedule.blockedDates.includes(date)) return res.status(409).json({ error: 'This date is unavailable for bookings.' });
   if (!db.schedule.timeSlots.includes(timeSlot)) return res.status(400).json({ error: 'Selected time slot does not exist.' });
   if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
@@ -337,7 +361,9 @@ app.post('/api/bookings', async (req, res) => {
   );
   if (alreadyBooked) return res.status(409).json({ error: 'This time slot is already booked. Please choose another.' });
 
-  const category = db.categories.find((c) => c.id === service.categoryId);
+  const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0);
+  const uniqueCats = [...new Set(resolvedItems.map((x) => x.categoryName))];
+  const uniqueSizes = [...new Set(resolvedItems.map((x) => x.size))];
   const booking = {
     id: generateId('BK'),
     userId: user.id,
@@ -346,11 +372,13 @@ app.post('/api/bookings', async (req, res) => {
     email: (email || user.email).trim().toLowerCase(),
     petName: petName.trim(),
     petBreed: (petBreed || '').trim(),
-    serviceId: service.id,
-    serviceName: service.name,
-    categoryName: category?.name || service.categoryId,
-    size: chosenSize,
-    price,
+    serviceId: resolvedItems.map((x) => x.serviceId).join(','),
+    serviceName: resolvedItems.map((x) => x.serviceName).join(' + '),
+    categoryName: uniqueCats.join(', '),
+    size: resolvedItems.length === 1
+      ? resolvedItems[0].size
+      : (uniqueSizes.length === 1 ? uniqueSizes[0] : resolvedItems.map((x) => x.size).join(' + ')),
+    price: totalPrice,
     date,
     timeSlot,
     notes: (notes || '').trim(),

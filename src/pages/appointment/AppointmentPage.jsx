@@ -1,7 +1,7 @@
 import "./appointment.css";
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Calendar, Clock, CheckCircle2, AlertTriangle, Inbox } from 'lucide-react';
+import { Calendar, Clock, CheckCircle2, AlertTriangle, Inbox, X } from 'lucide-react';
 import { createBooking, formatINR } from '../../api.js';
 
 function todayISO() {
@@ -21,8 +21,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
   const initialCat = searchParams.get('category') || categories[0]?.id || 'bathing';
   const [activeCatId, setActiveCatId] = useState(initialCat);
   const [activeSubCatId, setActiveSubCatId] = useState('all');
-  const [selectedServiceId, setSelectedServiceId] = useState('');
-  const [selectedSize, setSelectedSize] = useState('');
+  const [selectedServices, setSelectedServices] = useState([]); // [{ serviceId, size }]
   const [date, setDate] = useState(todayISO());
   const [timeSlot, setTimeSlot] = useState('');
   const [form, setForm] = useState({
@@ -57,23 +56,46 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
     }
   }, [categories, activeCatId]);
 
+  // Drop any selected service that no longer exists in live data
   useEffect(() => {
-    if (catServices.length === 0) {
-      setSelectedServiceId('');
-      setSelectedSize('');
-      setTimeSlot('');
-      setError('');
-      return;
-    }
-    if (!catServices.some((s) => s.id === selectedServiceId)) {
-      const first = catServices[0];
-      setSelectedServiceId(first.id);
-      setSelectedSize(Object.keys(first.prices)[0] || '');
-    }
-  }, [catServices, selectedServiceId]);
+    setSelectedServices((prev) => prev.filter((item) => services.some((s) => s.id === item.serviceId)));
+  }, [services]);
 
-  // Only resolve selectedService from the ACTIVE category's services
-  const selectedService = catServices.find((s) => s.id === selectedServiceId) || null;
+  function toggleService(srv) {
+    setSelectedServices((prev) => {
+      if (prev.some((item) => item.serviceId === srv.id)) {
+        return prev.filter((item) => item.serviceId !== srv.id);
+      }
+      const defaultSize = Object.keys(srv.prices || {})[0] || '';
+      return [...prev, { serviceId: srv.id, size: defaultSize }];
+    });
+    setError('');
+  }
+
+  function updateServiceSize(serviceId, sizeLabel) {
+    setSelectedServices((prev) =>
+      prev.map((item) => (item.serviceId === serviceId ? { ...item, size: sizeLabel } : item))
+    );
+  }
+
+  function removeService(serviceId) {
+    setSelectedServices((prev) => prev.filter((item) => item.serviceId !== serviceId));
+  }
+
+  // Resolved selected services (can span multiple categories!)
+  const resolvedSelected = useMemo(() => {
+    return selectedServices
+      .map((item) => {
+        const srv = services.find((s) => s.id === item.serviceId);
+        if (!srv) return null;
+        const sizeKeys = Object.keys(srv.prices || {});
+        const size = sizeKeys.includes(item.size) ? item.size : (sizeKeys[0] || '');
+        const price = srv.prices?.[size] ?? 0;
+        const cat = categories.find((c) => c.id === srv.categoryId);
+        return { serviceId: srv.id, service: srv, categoryName: cat?.name || srv.categoryId, size, price };
+      })
+      .filter(Boolean);
+  }, [selectedServices, services, categories]);
 
   useEffect(() => {
     if (user) {
@@ -86,26 +108,21 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
     }
   }, [user]);
 
-  useEffect(() => {
-    if (selectedService) {
-      const keys = Object.keys(selectedService.prices);
-      if (!keys.includes(selectedSize)) {
-        setSelectedSize(keys[0] || '');
-      }
-    }
-  }, [selectedService, selectedSize]);
-
   const isDateBlocked = schedule.blockedDates?.includes(date);
   const blockedForDate = schedule.blockedSlots?.[date] || [];
   const bookedForDate = schedule.bookedSlotsByDate?.[date] || [];
 
-  const chosenPrice = selectedService?.prices?.[selectedSize] ?? 0;
+  const totalPrice = resolvedSelected.reduce((sum, item) => sum + item.price, 0);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
-    if (!selectedService || !selectedSize || !date || !timeSlot) {
-      setError('Please select a service, size, date, and available time slot.');
+    if (resolvedSelected.length === 0) {
+      setError('Please select at least one service to book.');
+      return;
+    }
+    if (!date || !timeSlot) {
+      setError('Please select a date and available time slot.');
       return;
     }
     // Pop up Login / Sign Up modal ONLY when clicking Confirm Booking
@@ -123,14 +140,16 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
       const booking = await createBooking(
         {
           ...form,
-          serviceId: selectedService.id,
-          size: selectedSize,
+          services: resolvedSelected.map((x) => ({ serviceId: x.serviceId, size: x.size })),
+          serviceId: resolvedSelected[0].serviceId,
+          size: resolvedSelected[0].size,
           date,
           timeSlot,
         },
         authToken
       );
       setConfirmedBooking(booking);
+      setSelectedServices([]);
       setTimeSlot('');
       setForm((prev) => ({ ...prev, petName: '', petBreed: '', notes: '' }));
       onBookingSuccess();
@@ -225,18 +244,84 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
             </div>
           ) : (
             <div style={{ display: 'grid', gap: 26 }}>
-              {/* Step 1: Clean Responsive Service Grid */}
+              {/* Step 1: Clean Responsive Service Grid (multi-select) */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                  <h3>Step 1: Choose Service</h3>
+                  <div>
+                    <h3>Step 1: Choose One or More Services</h3>
+                    <p className="muted" style={{ fontSize: '0.86rem', marginTop: 2 }}>
+                      Click multiple services — even across different categories — to book them together for one pet.
+                    </p>
+                  </div>
                   <span className="muted" style={{ fontSize: '0.88rem' }}>
                     {catServices.length} service{catServices.length === 1 ? '' : 's'} available
                   </span>
                 </div>
 
+                {resolvedSelected.length > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '10px 14px',
+                      marginBottom: 14,
+                      background: 'var(--brand-light)',
+                      border: '1px solid rgba(0, 121, 107, 0.25)',
+                      borderRadius: 12,
+                    }}
+                  >
+                    <strong style={{ fontSize: '0.86rem', color: 'var(--brand)', marginRight: 4 }}>
+                      {resolvedSelected.length} Selected ({formatINR(totalPrice)}):
+                    </strong>
+                    {resolvedSelected.map((item) => (
+                      <span
+                        key={item.serviceId}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          background: '#ffffff',
+                          border: '1px solid var(--border)',
+                          borderRadius: 999,
+                          padding: '3px 10px',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {item.service.name}
+                        <button
+                          type="button"
+                          onClick={() => removeService(item.serviceId)}
+                          aria-label={`Remove ${item.service.name}`}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--ink-muted)' }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedServices([])}
+                      style={{
+                        marginLeft: 'auto',
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--brand)',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                )}
+
                 <div className="service-grid">
                   {catServices.map((srv) => {
-                    const isSelected = srv.id === selectedServiceId;
+                    const isSelected = selectedServices.some((item) => item.serviceId === srv.id);
                     const priceValues = Object.values(srv.prices);
                     const minPrice = Math.min(...priceValues);
                     const maxPrice = Math.max(...priceValues);
@@ -245,12 +330,13 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                         key={srv.id}
                         role="button"
                         tabIndex={0}
+                        aria-pressed={isSelected}
                         className={`service-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => setSelectedServiceId(srv.id)}
+                        onClick={() => toggleService(srv)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            setSelectedServiceId(srv.id);
+                            toggleService(srv);
                           }
                         }}
                       >
@@ -272,7 +358,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                               : `${formatINR(minPrice)} – ${formatINR(maxPrice)}`}
                           </span>
                           <span className="service-card-cta">
-                            {isSelected ? 'Selected' : 'Select →'}
+                            {isSelected ? 'Added ✓' : '+ Add'}
                           </span>
                         </div>
                       </div>
@@ -286,25 +372,61 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                 <h3 style={{ marginBottom: 18 }}>Step 2: Pick Size, Date, Time Slot & Details</h3>
 
                 <div className="booking-step-grid">
-                  {/* Left Column: Size, Date, Time Slots, Summary */}
+                  {/* Left Column: Selected Services & Sizes, Date, Time Slots, Summary */}
                   <div>
-                    {selectedService && (
-                      <div className="form-group">
-                        <label>Select Breed Size / Option *</label>
-                        <div className="size-pills">
-                          {Object.entries(selectedService.prices).map(([sizeLabel, price]) => (
-                            <button
-                              key={sizeLabel}
-                              type="button"
-                              className={`pill-btn ${selectedSize === sizeLabel ? 'active' : ''}`}
-                              onClick={() => setSelectedSize(sizeLabel)}
+                    <div className="form-group">
+                      <label>Selected Services & Breed Size *</label>
+                      {resolvedSelected.length === 0 ? (
+                        <div style={{ padding: 14, borderRadius: 12, border: '1px dashed var(--border)', color: 'var(--ink-muted)', fontSize: '0.88rem' }}>
+                          No services added yet. Click one or more service cards above to add them to this booking.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'grid', gap: 10 }}>
+                          {resolvedSelected.map((item) => (
+                            <div
+                              key={item.serviceId}
+                              style={{
+                                padding: 12,
+                                borderRadius: 12,
+                                border: '1px solid var(--border)',
+                                background: '#fafdfd',
+                              }}
                             >
-                              {sizeLabel}: {formatINR(price)}
-                            </button>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                                <div>
+                                  <strong style={{ fontSize: '0.92rem' }}>{item.service.name}</strong>
+                                  <span className="muted" style={{ display: 'block', fontSize: '0.78rem' }}>{item.categoryName}</span>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <strong style={{ color: 'var(--brand)', fontSize: '0.9rem' }}>{formatINR(item.price)}</strong>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline"
+                                    style={{ padding: '2px 6px' }}
+                                    aria-label={`Remove ${item.service.name}`}
+                                    onClick={() => removeService(item.serviceId)}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="size-pills">
+                                {Object.entries(item.service.prices).map(([sizeLabel, price]) => (
+                                  <button
+                                    key={sizeLabel}
+                                    type="button"
+                                    className={`pill-btn ${item.size === sizeLabel ? 'active' : ''}`}
+                                    onClick={() => updateServiceSize(item.serviceId, sizeLabel)}
+                                  >
+                                    {sizeLabel}: {formatINR(price)}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           ))}
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     <div className="form-group">
                       <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -354,7 +476,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                       )}
                     </div>
 
-                    {selectedService && (
+                    {resolvedSelected.length > 0 && (
                       <div
                         style={{
                           background: 'var(--brand-light)',
@@ -367,12 +489,17 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                         }}
                       >
                         <div>
-                          <strong style={{ display: 'block', fontSize: '0.94rem' }}>{selectedService.name}</strong>
+                          <strong style={{ display: 'block', fontSize: '0.94rem' }}>
+                            {resolvedSelected.length === 1
+                              ? resolvedSelected[0].service.name
+                              : `${resolvedSelected.length} Services Selected`}
+                          </strong>
                           <span className="muted" style={{ fontSize: '0.84rem' }}>
-                            {selectedSize} {timeSlot ? `• ${date} at ${timeSlot}` : ''}
+                            {resolvedSelected.map((x) => x.service.name).join(' + ')}
+                            {timeSlot ? ` • ${date} at ${timeSlot}` : ''}
                           </span>
                         </div>
-                        <span className="price-tag">{formatINR(chosenPrice)}</span>
+                        <span className="price-tag">{formatINR(totalPrice)}</span>
                       </div>
                     )}
                   </div>
@@ -453,9 +580,13 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                         type="submit"
                         className="btn btn-primary"
                         style={{ width: '100%' }}
-                        disabled={submitting || isDateBlocked}
+                        disabled={submitting || isDateBlocked || resolvedSelected.length === 0}
                       >
-                        {submitting ? 'Confirming...' : `Confirm Booking (${formatINR(chosenPrice)})`}
+                        {submitting
+                          ? 'Confirming...'
+                          : resolvedSelected.length === 0
+                            ? 'Select at least 1 service'
+                            : `Confirm Booking (${resolvedSelected.length} ${resolvedSelected.length === 1 ? 'service' : 'services'} • ${formatINR(totalPrice)})`}
                       </button>
                     </form>
                   </div>

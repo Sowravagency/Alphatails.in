@@ -489,23 +489,49 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Please log in or sign up before booking a service slot.' }, 401);
       }
 
-      const { customerName, phone, email, petName, petBreed, serviceId, size, date, timeSlot, notes } = body;
-      if (!petName?.trim() || !serviceId || !date || !timeSlot) {
-        return jsonResponse({ error: 'Please fill in all required booking fields.' }, 400);
+      const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, date, timeSlot, notes } = body;
+      const rawItems = Array.isArray(reqServices) && reqServices.length > 0
+        ? reqServices
+        : (serviceId ? [{ serviceId, size }] : []);
+      if (!petName?.trim() || rawItems.length === 0 || !date || !timeSlot) {
+        return jsonResponse({ error: 'Please select at least one service and fill in all required booking fields.' }, 400);
       }
-      const service = serviceId === 'doctor-consultation'
-        ? {
-            id: 'doctor-consultation',
-            categoryId: 'consultation',
-            name: 'Doctor Consultation (Dr. Arjun Nair)',
-            prices: { Standard: 499 },
-          }
-        : db.services.find((s) => s.id === serviceId && s.active !== false);
-      if (!service) return jsonResponse({ error: 'Selected service is not available.' }, 404);
+      if (rawItems.length > 20) {
+        return jsonResponse({ error: 'You can book up to 20 services in a single appointment.' }, 400);
+      }
 
-      const chosenSize = size || Object.keys(service.prices)[0];
-      const price = service.prices[chosenSize];
-      if (typeof price !== 'number') return jsonResponse({ error: 'Invalid pet size selected.' }, 400);
+      // Deduplicate by serviceId preserving order
+      const seenIds = new Set();
+      const resolvedItems = [];
+      for (const item of rawItems) {
+        const sId = String(item?.serviceId || '').trim();
+        if (!sId || seenIds.has(sId)) continue;
+        seenIds.add(sId);
+        const service = sId === 'doctor-consultation'
+          ? {
+              id: 'doctor-consultation',
+              categoryId: 'consultation',
+              name: 'Doctor Consultation (Dr. Arjun Nair)',
+              prices: { Standard: 499 },
+            }
+          : db.services.find((s) => s.id === sId && s.active !== false);
+        if (!service) return jsonResponse({ error: 'One or more selected services are not available.' }, 404);
+        const chosenSize = item?.size || Object.keys(service.prices)[0];
+        const itemPrice = service.prices[chosenSize];
+        if (typeof itemPrice !== 'number') return jsonResponse({ error: `Invalid pet size selected for ${service.name}.` }, 400);
+        const category = db.categories.find((c) => c.id === service.categoryId);
+        resolvedItems.push({
+          serviceId: service.id,
+          serviceName: service.name,
+          categoryName: category?.name || service.categoryId,
+          size: chosenSize,
+          price: itemPrice,
+        });
+      }
+      if (resolvedItems.length === 0) {
+        return jsonResponse({ error: 'Please select at least one valid service.' }, 400);
+      }
+
       if (db.schedule.blockedDates.includes(date)) return jsonResponse({ error: 'This date is unavailable for bookings.' }, 409);
       if (!db.schedule.timeSlots.includes(timeSlot)) return jsonResponse({ error: 'Selected time slot does not exist.' }, 400);
       if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
@@ -516,7 +542,9 @@ export async function onRequest(context) {
       );
       if (alreadyBooked) return jsonResponse({ error: 'This time slot is already booked. Please choose another.' }, 409);
 
-      const category = db.categories.find((c) => c.id === service.categoryId);
+      const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0);
+      const uniqueCats = [...new Set(resolvedItems.map((x) => x.categoryName))];
+      const uniqueSizes = [...new Set(resolvedItems.map((x) => x.size))];
       const booking = {
         id: generateId('BK'),
         userId: user.id,
@@ -525,11 +553,13 @@ export async function onRequest(context) {
         email: (email || user.email).trim().toLowerCase(),
         petName: petName.trim(),
         petBreed: (petBreed || '').trim(),
-        serviceId: service.id,
-        serviceName: service.name,
-        categoryName: category?.name || service.categoryId,
-        size: chosenSize,
-        price,
+        serviceId: resolvedItems.map((x) => x.serviceId).join(','),
+        serviceName: resolvedItems.map((x) => x.serviceName).join(' + '),
+        categoryName: uniqueCats.join(', '),
+        size: resolvedItems.length === 1
+          ? resolvedItems[0].size
+          : (uniqueSizes.length === 1 ? uniqueSizes[0] : resolvedItems.map((x) => x.size).join(' + ')),
+        price: totalPrice,
         date,
         timeSlot,
         notes: (notes || '').trim(),

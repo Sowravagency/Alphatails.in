@@ -18,9 +18,16 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [resetNotice, setResetNotice] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState({ orders: [], bookings: [] });
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (token && user) {
@@ -72,6 +79,26 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
     }
   }
 
+  async function handleResendOtp() {
+    if (resendCooldown > 0 || !form.email.trim()) return;
+    setError('');
+    setResetNotice('');
+    setSubmitting(true);
+    try {
+      const res = await authForgotPassword(form.email);
+      setResetNotice(
+        res.demoResetCode
+          ? `New OTP sent! Demo code: ${res.demoResetCode}`
+          : res.message
+      );
+      setResendCooldown(30);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleForgotPasswordSubmit(e) {
     e.preventDefault();
     setError('');
@@ -86,6 +113,7 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
             : res.message
         );
         setResetStep(2);
+        setResendCooldown(30);
       } else {
         const res = await authResetPassword({
           email: form.email,
@@ -372,11 +400,22 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
               <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
                 {submitting ? 'Please wait...' : resetStep === 1 ? 'Send Reset Code' : 'Reset Password'}
               </button>
+              {resetStep === 2 && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  style={{ width: '100%', marginTop: 10 }}
+                  disabled={submitting || resendCooldown > 0}
+                  onClick={handleResendOtp}
+                >
+                  {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
                 style={{ width: '100%', marginTop: 10 }}
-                onClick={() => { setMode('login'); setResetStep(1); setError(''); }}
+                onClick={() => { setMode('login'); setResetStep(1); setResendCooldown(0); setError(''); }}
               >
                 ← Back to Log In
               </button>

@@ -395,23 +395,62 @@ export async function onRequest(context) {
       }
       const user = db.users.find((u) => u.email === email);
       if (!user) {
-        return jsonResponse({ ok: true, message: 'If an account exists for this email, a 6-digit reset code has been generated.' });
+        return jsonResponse({ ok: true, message: 'If an account exists for this email, a 6-digit reset code has been sent.' });
       }
       const arr = new Uint32Array(1);
       crypto.getRandomValues(arr);
       const code = String(100000 + (arr[0] % 900000));
+      const expiresAt = Date.now() + 15 * 60 * 1000;
       user.resetCode = code;
-      user.resetExpiresAt = Date.now() + 15 * 60 * 1000;
-      await writeKV(env, db);
-      const resPayload = {
-        ok: true,
-        message: 'A 6-digit password reset code has been generated (valid for 15 minutes).',
-      };
-      // Include demo code only while no email provider key is configured
-      if (!env.EMAIL_API_KEY) {
-        resPayload.demoResetCode = code;
+      user.resetExpiresAt = expiresAt;
+
+      // Persist OTP in Supabase rate_limits (works with existing schema, locked under RLS)
+      if (hasSupabaseConfig(env)) {
+        await setRateLimit(env, `pwreset:${email}`, { count: Number(code), firstAt: expiresAt });
+      } else {
+        await writeKV(env, db);
       }
-      return jsonResponse(resPayload);
+
+      // Send real OTP email via Resend when EMAIL_API_KEY is configured in Cloudflare
+      const emailApiKey = String(env.EMAIL_API_KEY || '').trim();
+      if (emailApiKey) {
+        const fromAddr = String(env.EMAIL_FROM || 'AlphaTails <onboarding@resend.dev>').trim();
+        const safeName = String(user.name || 'Customer').replace(/[<>]/g, '');
+        const mailRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${emailApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromAddr,
+            to: [email],
+            subject: 'Your AlphaTails Password Reset OTP',
+            html: `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
+              <h2 style="color:#123b36;margin:0 0 12px;">AlphaTails Password Reset</h2>
+              <p style="color:#334155;">Hello ${safeName},</p>
+              <p style="color:#334155;">Use this 6-digit OTP to reset your password (valid for 15 minutes):</p>
+              <div style="font-size:28px;font-weight:800;letter-spacing:6px;color:#123b36;background:#f0fdfa;padding:12px 16px;border-radius:8px;text-align:center;margin:16px 0;">${code}</div>
+              <p style="color:#64748b;font-size:13px;">If you did not request this, you can safely ignore this email.</p>
+            </div>`,
+          }),
+        });
+        if (!mailRes.ok) {
+          const mailErr = await mailRes.json().catch(() => ({}));
+          return jsonResponse({ error: mailErr.message || 'Could not send OTP email. Please check email settings or try again.' }, 502);
+        }
+        return jsonResponse({
+          ok: true,
+          message: `A 6-digit OTP has been sent to ${email} (valid for 15 minutes).`,
+        });
+      }
+
+      // Demo fallback until EMAIL_API_KEY is added in Cloudflare
+      return jsonResponse({
+        ok: true,
+        message: 'A 6-digit OTP has been generated (valid for 15 minutes). Add EMAIL_API_KEY in Cloudflare to send real emails.',
+        demoResetCode: code,
+      });
     }
 
     // Auth: Reset Password with 6-digit code
@@ -423,15 +462,30 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Email, 6-digit reset code, and a new password (6+ characters) are required.' }, 400);
       }
       const user = db.users.find((u) => u.email === email);
-      if (!user || !user.resetCode || !user.resetExpiresAt || Date.now() > user.resetExpiresAt) {
+      if (!user) {
         return jsonResponse({ error: 'Reset code is invalid or expired. Please request a new code.' }, 400);
       }
-      if (!timingSafeEqual(code, user.resetCode)) {
+      let storedCode = user.resetCode || '';
+      let storedExpiresAt = Number(user.resetExpiresAt || 0);
+      if (hasSupabaseConfig(env)) {
+        const rec = await getRateLimit(env, `pwreset:${email}`);
+        if (rec) {
+          storedCode = String(rec.count);
+          storedExpiresAt = Number(rec.firstAt || 0);
+        }
+      }
+      if (!storedCode || !storedExpiresAt || Date.now() > storedExpiresAt) {
+        return jsonResponse({ error: 'Reset code is invalid or expired. Please request a new code.' }, 400);
+      }
+      if (!timingSafeEqual(code, storedCode)) {
         return jsonResponse({ error: 'Incorrect reset code.' }, 400);
       }
       user.passwordHash = await hashPassword(newPassword);
       delete user.resetCode;
       delete user.resetExpiresAt;
+      if (hasSupabaseConfig(env)) {
+        await deleteRateLimit(env, `pwreset:${email}`).catch(() => {});
+      }
       // Invalidate all existing sessions for security
       for (const [tok, uid] of Object.entries(db.sessions)) {
         if (uid === user.id) delete db.sessions[tok];

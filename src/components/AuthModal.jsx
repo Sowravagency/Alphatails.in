@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { X, Lock, Eye, EyeOff } from 'lucide-react';
 import { authLogin, authSignup, authForgotPassword, authResetPassword } from '../api.js';
@@ -14,10 +14,37 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetNotice, setResetNotice] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
   if (!open) return null;
+
+  async function handleResendOtp() {
+    if (resendCooldown > 0 || !form.email.trim()) return;
+    setError('');
+    setResetNotice('');
+    setSubmitting(true);
+    try {
+      const res = await authForgotPassword(form.email);
+      setResetNotice(
+        res.demoResetCode
+          ? `New OTP sent! Demo code: ${res.demoResetCode}`
+          : res.message
+      );
+      setResendCooldown(30);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleForgotPasswordSubmit(e) {
     e.preventDefault();
@@ -33,6 +60,7 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
             : res.message
         );
         setResetStep(2);
+        setResendCooldown(30);
       } else {
         const res = await authResetPassword({
           email: form.email,
@@ -192,11 +220,22 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
               {submitting ? 'Please wait...' : resetStep === 1 ? 'Send Reset Code' : 'Reset Password'}
             </button>
+            {resetStep === 2 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                style={{ width: '100%', marginTop: 10 }}
+                disabled={submitting || resendCooldown > 0}
+                onClick={handleResendOtp}
+              >
+                {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-outline btn-sm"
               style={{ width: '100%', marginTop: 10 }}
-              onClick={() => { setMode('login'); setResetStep(1); setError(''); }}
+              onClick={() => { setMode('login'); setResetStep(1); setResendCooldown(0); setError(''); }}
             >
               ← Back to Log In
             </button>

@@ -490,12 +490,7 @@ export default function CartDrawer({
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', gap: 10 }}>
-                  <span>
-                    Delivery Fee
-                    <span className="muted" style={{ display: 'block', fontSize: '0.75rem' }}>
-                      {deliveryInfo.label}
-                    </span>
-                  </span>
+                  <span>Delivery Fee</span>
                   <strong style={{ whiteSpace: 'nowrap', color: deliveryInfo.ready && deliveryFee === 0 ? 'var(--brand)' : 'var(--ink)' }}>
                     {deliveryInfo.ready
                       ? (deliveryFee === 0 ? 'FREE' : formatINR(deliveryFee))

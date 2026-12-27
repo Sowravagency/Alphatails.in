@@ -715,12 +715,12 @@ export async function onRequest(context) {
       });
       const amount = Math.max(1, subtotal - discountAmount + (deliveryInfo.fee || 0));
       const cfOrderId = generateId('CF');
-      const appId = env.CASHFREE_APP_ID || 'TEST_DUMMY_APP_ID';
-      const secretKey = env.CASHFREE_SECRET_KEY || 'TEST_DUMMY_SECRET_KEY';
-      const isLiveConfigured = appId !== 'TEST_DUMMY_APP_ID' && secretKey !== 'TEST_DUMMY_SECRET_KEY';
+      const appId = String(env.CASHFREE_APP_ID || 'TEST_DUMMY_APP_ID').trim();
+      const secretKey = String(env.CASHFREE_SECRET_KEY || 'TEST_DUMMY_SECRET_KEY').trim();
+      const isLiveConfigured = appId !== 'TEST_DUMMY_APP_ID' && secretKey !== 'TEST_DUMMY_SECRET_KEY' && appId.length > 0 && secretKey.length > 0;
 
       if (isLiveConfigured) {
-        const cfEnv = (env.CASHFREE_ENV || 'sandbox').toLowerCase();
+        const cfEnv = String(env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
         const cfBase = cfEnv === 'production'
           ? 'https://api.cashfree.com/pg/orders'
           : 'https://sandbox.cashfree.com/pg/orders';
@@ -746,7 +746,23 @@ export async function onRequest(context) {
         });
         const cfData = await cfRes.json().catch(() => ({}));
         if (!cfRes.ok) {
-          return jsonResponse({ error: cfData.message || 'Cashfree order creation failed.' }, 502);
+          let hint = '';
+          const msg = String(cfData.message || '').toLowerCase();
+          if (msg.includes('authentication')) {
+            const secretIsTest = secretKey.startsWith('cfsk_ma_test_');
+            const secretIsProd = secretKey.startsWith('cfsk_ma_prod_');
+            const appLooksLikeSecret = appId.startsWith('cfsk_');
+            if (appLooksLikeSecret) {
+              hint = ' (Your App ID and Secret Key appear to be swapped in Cloudflare.)';
+            } else if (secretIsTest && cfEnv === 'production') {
+              hint = ' (You have a TEST secret key, but CASHFREE_ENV is set to "production". Change CASHFREE_ENV to "sandbox" or use Production keys.)';
+            } else if (secretIsProd && cfEnv === 'sandbox') {
+              hint = ' (You have a PRODUCTION secret key, but CASHFREE_ENV is "sandbox". Change CASHFREE_ENV to "production" or use Test keys.)';
+            } else {
+              hint = ` (Called Cashfree "${cfEnv}" mode. Please verify CASHFREE_APP_ID, CASHFREE_SECRET_KEY, and CASHFREE_ENV match the same Cashfree environment.)`;
+            }
+          }
+          return jsonResponse({ error: `${cfData.message || 'Cashfree order creation failed.'}${hint}` }, 502);
         }
         return jsonResponse({
           mode: cfEnv,
@@ -771,12 +787,12 @@ export async function onRequest(context) {
       if (!user) return jsonResponse({ error: 'Not logged in.' }, 401);
       const { cfOrderId, status } = body;
       if (!cfOrderId) return jsonResponse({ error: 'Missing Cashfree order ID.' }, 400);
-      const appId = env.CASHFREE_APP_ID || 'TEST_DUMMY_APP_ID';
-      const secretKey = env.CASHFREE_SECRET_KEY || 'TEST_DUMMY_SECRET_KEY';
-      const isLiveConfigured = appId !== 'TEST_DUMMY_APP_ID' && secretKey !== 'TEST_DUMMY_SECRET_KEY';
+      const appId = String(env.CASHFREE_APP_ID || 'TEST_DUMMY_APP_ID').trim();
+      const secretKey = String(env.CASHFREE_SECRET_KEY || 'TEST_DUMMY_SECRET_KEY').trim();
+      const isLiveConfigured = appId !== 'TEST_DUMMY_APP_ID' && secretKey !== 'TEST_DUMMY_SECRET_KEY' && appId.length > 0 && secretKey.length > 0;
 
       if (isLiveConfigured) {
-        const cfEnv = (env.CASHFREE_ENV || 'sandbox').toLowerCase();
+        const cfEnv = String(env.CASHFREE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
         const cfBase = cfEnv === 'production'
           ? `https://api.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}`
           : `https://sandbox.cashfree.com/pg/orders/${encodeURIComponent(cfOrderId)}`;

@@ -20,18 +20,49 @@ function inr(n) {
   return `₹${Number(n || 0).toLocaleString('en-IN')}/-`;
 }
 
+function extractEmail(raw) {
+  const s = String(raw || '').trim();
+  const match = s.match(/<([^>]+)>/);
+  return (match ? match[1] : s).trim().toLowerCase();
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function sendResendEmail(env, { to, subject, html }) {
   const apiKey = String(env.EMAIL_API_KEY || '').trim();
-  if (!apiKey || !to) return;
+  const recipient = Array.isArray(to) ? to.map(extractEmail).filter(Boolean) : [extractEmail(to)].filter(Boolean);
+  if (!apiKey || recipient.length === 0) return false;
   const from = String(env.EMAIL_FROM || 'AlphaTails <noreply@alphatails.in>').trim();
-  await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, html }),
-  }).catch(() => {});
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ from, to: recipient, subject, html }),
+      });
+      if (res.ok) return true;
+      if (res.status === 429 && attempt === 0) {
+        await sleep(800);
+        continue;
+      }
+      console.error('Resend email failed:', res.status, await res.text().catch(() => ''));
+      return false;
+    } catch (err) {
+      if (attempt === 0) {
+        await sleep(500);
+        continue;
+      }
+      console.error('Resend email error:', err?.message || err);
+      return false;
+    }
+  }
+  return false;
 }
 
 async function sendTelegramAlert(env, text) {
@@ -79,7 +110,7 @@ async function sendOwnerInstantAlerts(env, text) {
 }
 
 export async function notifyBookingCreated(env, db, booking) {
-  const ownerEmail = String(env.OWNER_EMAIL || db?.settings?.email || 'alphatails.support@gmail.com').trim();
+  const ownerEmail = extractEmail(env.OWNER_EMAIL || db?.settings?.email || 'alphatails.support@gmail.com');
   const summaryText = [
     `🐾 NEW BOOKING — ${booking.id}`,
     `Customer: ${booking.customerName}`,
@@ -114,26 +145,33 @@ export async function notifyBookingCreated(env, db, booking) {
       <pre style="white-space:pre-wrap;font-family:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;font-size:14px;line-height:1.6;margin:0;">${esc(summaryText)}</pre>
     </div>`;
 
-  const tasks = [
+  // Run instant owner alerts in parallel, and send Resend emails sequentially
+  // to stay well under Resend's per-second rate limit (avoids dropped emails).
+  await Promise.allSettled([
     sendOwnerInstantAlerts(env, summaryText),
-    sendResendEmail(env, {
-      to: ownerEmail,
-      subject: `New Booking ${booking.id} — ${booking.petName} (${booking.date})`,
-      html: ownerHtml,
-    }),
-  ];
-  if (booking.email) {
-    tasks.push(sendResendEmail(env, {
-      to: booking.email,
-      subject: `AlphaTails Booking Confirmed — ${booking.id}`,
-      html: customerHtml,
-    }));
-  }
-  await Promise.allSettled(tasks);
+    (async () => {
+      if (ownerEmail) {
+        await sendResendEmail(env, {
+          to: ownerEmail,
+          subject: `New Booking ${booking.id} — ${booking.petName} (${booking.date})`,
+          html: ownerHtml,
+        });
+      }
+      const customerEmail = extractEmail(booking.email);
+      if (customerEmail && customerEmail !== ownerEmail) {
+        await sleep(600);
+        await sendResendEmail(env, {
+          to: customerEmail,
+          subject: `AlphaTails Booking Confirmed — ${booking.id}`,
+          html: customerHtml,
+        });
+      }
+    })(),
+  ]);
 }
 
 export async function notifyOrderCreated(env, db, order) {
-  const ownerEmail = String(env.OWNER_EMAIL || db?.settings?.email || 'alphatails.support@gmail.com').trim();
+  const ownerEmail = extractEmail(env.OWNER_EMAIL || db?.settings?.email || 'alphatails.support@gmail.com');
   const itemsLines = (order.items || []).map((i) => `• ${i.name} × ${i.qty} — ${inr(i.price * i.qty)}`).join('\n');
   const summaryText = [
     `🛍️ NEW ORDER — ${order.id}`,
@@ -175,20 +213,25 @@ export async function notifyOrderCreated(env, db, order) {
       <pre style="white-space:pre-wrap;font-family:inherit;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px;font-size:14px;line-height:1.6;margin:0;">${esc(summaryText)}</pre>
     </div>`;
 
-  const tasks = [
+  await Promise.allSettled([
     sendOwnerInstantAlerts(env, summaryText),
-    sendResendEmail(env, {
-      to: ownerEmail,
-      subject: `New Order ${order.id} — ${inr(order.total)}`,
-      html: ownerHtml,
-    }),
-  ];
-  if (order.email) {
-    tasks.push(sendResendEmail(env, {
-      to: order.email,
-      subject: `AlphaTails Order Confirmed — ${order.id}`,
-      html: customerHtml,
-    }));
-  }
-  await Promise.allSettled(tasks);
+    (async () => {
+      if (ownerEmail) {
+        await sendResendEmail(env, {
+          to: ownerEmail,
+          subject: `New Order ${order.id} — ${inr(order.total)}`,
+          html: ownerHtml,
+        });
+      }
+      const customerEmail = extractEmail(order.email);
+      if (customerEmail && customerEmail !== ownerEmail) {
+        await sleep(600);
+        await sendResendEmail(env, {
+          to: customerEmail,
+          subject: `AlphaTails Order Confirmed — ${order.id}`,
+          html: customerHtml,
+        });
+      }
+    })(),
+  ]);
 }

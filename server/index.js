@@ -440,6 +440,16 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, d
   const deliveryInfo = source === 'offline'
     ? { fee: 0, distanceKm: 0, mode: 'offline' }
     : calculateDeliveryFee({ coords: deliveryCoords, paymentMethod, items: resolvedItems });
+  const codMaxKm = Number.isFinite(Number(db.settings?.codMaxDistanceKm)) && Number(db.settings.codMaxDistanceKm) > 0
+    ? Number(db.settings.codMaxDistanceKm)
+    : 30;
+  const isPayOnDelivery = paymentMethod === 'Cash on Delivery' || paymentMethod === 'UPI on Delivery';
+  if (source !== 'offline' && isPayOnDelivery && deliveryInfo.ready && deliveryInfo.distanceKm > codMaxKm) {
+    return {
+      error: `Cash on Delivery & UPI on Delivery are available only within ${codMaxKm} km of our store (${deliveryInfo.distanceKm} km away). Please choose Online Payment (Cashfree) or Store Pickup.`,
+      statusCode: 400,
+    };
+  }
   const deliveryFee = deliveryInfo.fee || 0;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
@@ -926,10 +936,17 @@ app.put('/api/admin/settings/media', requireAdmin, async (req, res) => {
       productId: String(req.body.promoBanner.productId || '').trim(),
     };
   }
+  if (req.body?.codMaxDistanceKm !== undefined) {
+    const parsedKm = Number(req.body.codMaxDistanceKm);
+    if (Number.isFinite(parsedKm) && parsedKm >= 1 && parsedKm <= 500) {
+      req.db.settings.codMaxDistanceKm = Math.round(parsedKm * 10) / 10;
+    }
+  }
   await writeDB(req.db);
   res.json({
     siteImages: req.db.settings.siteImages,
     promoBanner: req.db.settings.promoBanner,
+    codMaxDistanceKm: req.db.settings.codMaxDistanceKm ?? 30,
   });
 });
 

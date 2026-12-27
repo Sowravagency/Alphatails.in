@@ -92,6 +92,9 @@ export async function readSupabaseDB(env) {
       address: s.address || '18-2-268/12, Abbanna Colony Rd, opp. sonovision, Korlagunta, Tirupati, Andhra Pradesh 517501',
       adminEmail: s.admin_email || 'alphatails.support@gmail.com',
       adminPin: s.admin_pin || '1234',
+      codMaxDistanceKm: Number.isFinite(Number(s.promo_banner?.codMaxDistanceKm)) && Number(s.promo_banner.codMaxDistanceKm) > 0
+        ? Number(s.promo_banner.codMaxDistanceKm)
+        : 30,
       siteImages: s.site_images || {},
       promoBanner: s.promo_banner || { enabled: false, image: '', productId: '' },
     },
@@ -254,7 +257,12 @@ export async function writeSupabaseDB(env, db) {
     admin_email: db.settings.adminEmail || 'alphatails.support@gmail.com',
     admin_pin: db.settings.adminPin || '1234',
     site_images: db.settings.siteImages || {},
-    promo_banner: db.settings.promoBanner || { enabled: false, image: '', productId: '' },
+    promo_banner: {
+      ...(db.settings.promoBanner || { enabled: false, image: '', productId: '' }),
+      codMaxDistanceKm: Number.isFinite(Number(db.settings.codMaxDistanceKm)) && Number(db.settings.codMaxDistanceKm) > 0
+        ? Number(db.settings.codMaxDistanceKm)
+        : 30,
+    },
     updated_at: new Date().toISOString(),
   }];
 

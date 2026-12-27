@@ -33,6 +33,7 @@ export default function CartDrawer({
   cart,
   user,
   authToken,
+  codMaxDistanceKm = 30,
   onUpdateQty,
   onRemove,
   onClear,
@@ -67,6 +68,26 @@ export default function CartDrawer({
     }
   }, [user]);
 
+  const deliveryInfo = calculateDeliveryFee({
+    coords: deliveryCoords,
+    paymentMethod: form.paymentMethod,
+    items: cart,
+  });
+  const maxCodKm = Number.isFinite(Number(codMaxDistanceKm)) && Number(codMaxDistanceKm) > 0
+    ? Number(codMaxDistanceKm)
+    : 30;
+  const isBeyondCodLimit = deliveryInfo.ready
+    && form.paymentMethod !== 'Store Pickup'
+    && Number(deliveryInfo.distanceKm) > maxCodKm;
+  const isPayOnDeliverySelected =
+    form.paymentMethod === 'Cash on Delivery' || form.paymentMethod === 'UPI on Delivery';
+
+  useEffect(() => {
+    if (isBeyondCodLimit && isPayOnDeliverySelected) {
+      setForm((prev) => ({ ...prev, paymentMethod: 'Online Payment (Cashfree)' }));
+    }
+  }, [isBeyondCodLimit, isPayOnDeliverySelected]);
+
   if (!open) return null;
 
   const originalSubtotal = cart.reduce(
@@ -76,11 +97,6 @@ export default function CartDrawer({
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const offerSavings = Math.max(0, originalSubtotal - subtotal);
   const discountAmount = appliedCoupon ? Math.min(subtotal, appliedCoupon.discountAmount || 0) : 0;
-  const deliveryInfo = calculateDeliveryFee({
-    coords: deliveryCoords,
-    paymentMethod: form.paymentMethod,
-    items: cart,
-  });
   const deliveryFee = deliveryInfo.ready ? deliveryInfo.fee : 0;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
@@ -426,11 +442,20 @@ export default function CartDrawer({
                   value={form.paymentMethod}
                   onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
                 >
-                  <option>Cash on Delivery</option>
-                  <option>UPI on Delivery</option>
-                  <option>Online Payment (Cashfree)</option>
-                  <option>Store Pickup</option>
+                  <option value="Cash on Delivery" disabled={isBeyondCodLimit}>
+                    Cash on Delivery{isBeyondCodLimit ? ` (Only within ${maxCodKm} km)` : ''}
+                  </option>
+                  <option value="UPI on Delivery" disabled={isBeyondCodLimit}>
+                    UPI on Delivery{isBeyondCodLimit ? ` (Only within ${maxCodKm} km)` : ''}
+                  </option>
+                  <option value="Online Payment (Cashfree)">Online Payment (Cashfree)</option>
+                  <option value="Store Pickup">Store Pickup</option>
                 </select>
+                {isBeyondCodLimit && (
+                  <p style={{ fontSize: '0.8rem', color: '#b45309', marginTop: 6 }}>
+                    Your location is <strong>{deliveryInfo.distanceKm} km</strong> away. Cash on Delivery & UPI on Delivery are available only within <strong>{maxCodKm} km</strong>. Please use <strong>Online Payment (Cashfree)</strong> or <strong>Store Pickup</strong>.
+                  </p>
+                )}
               </div>
 
               {/* Detailed Price Breakdown */}

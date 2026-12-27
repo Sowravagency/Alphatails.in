@@ -207,6 +207,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
     image: '',
     productId: '',
   });
+  const [codMaxDistanceKm, setCodMaxDistanceKm] = useState(30);
 
   function handleInventoryCsvUpload(e) {
     const file = e.target.files?.[0];
@@ -273,6 +274,9 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
           image: res.settings.promoBanner.image || '',
           productId: res.settings.promoBanner.productId || '',
         });
+      }
+      if (Number.isFinite(Number(res.settings?.codMaxDistanceKm)) && Number(res.settings.codMaxDistanceKm) > 0) {
+        setCodMaxDistanceKm(Number(res.settings.codMaxDistanceKm));
       }
       setAuthed(true);
       setError('');
@@ -2404,13 +2408,59 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                       runAndReload(
                         () => adminRequest(pin, '/api/admin/settings/media', {
                           method: 'PUT',
-                          body: JSON.stringify({ siteImages: siteImagesForm, promoBanner: promoBannerForm }),
+                          body: JSON.stringify({
+                            siteImages: siteImagesForm,
+                            promoBanner: promoBannerForm,
+                            codMaxDistanceKm: Number(codMaxDistanceKm) || 30,
+                          }),
                         }),
                         'All website images & banner saved!'
                       )
                     }
                   >
                     Save All Website Images & Banner
+                  </button>
+                </div>
+              </div>
+
+              <div className="card">
+                <h3 style={{ marginBottom: 8 }}>Delivery & Payment Rules (COD / UPI on Delivery)</h3>
+                <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
+                  Customers beyond this distance from your Tirupati store can only pay via <strong>Online Payment (Cashfree)</strong> or choose <strong>Store Pickup</strong>.
+                </p>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <div className="form-group" style={{ marginBottom: 0, maxWidth: 240 }}>
+                    <label>Max Distance for COD & UPI on Delivery (km)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="1"
+                      className="input"
+                      value={codMaxDistanceKm}
+                      onChange={(e) => setCodMaxDistanceKm(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ background: '#123b36', height: 42 }}
+                    onClick={() => {
+                      const km = Number(codMaxDistanceKm);
+                      if (!Number.isFinite(km) || km < 1 || km > 500) {
+                        setError('Please enter a valid distance between 1 and 500 km.');
+                        return;
+                      }
+                      runAndReload(
+                        () => adminRequest(pin, '/api/admin/settings/media', {
+                          method: 'PUT',
+                          body: JSON.stringify({ codMaxDistanceKm: km }),
+                        }),
+                        `COD & UPI on Delivery limit updated to ${km} km!`
+                      );
+                    }}
+                  >
+                    Save COD Radius
                   </button>
                 </div>
               </div>

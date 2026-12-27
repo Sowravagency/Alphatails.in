@@ -343,6 +343,7 @@ export default function App() {
         cart={cart}
         user={currentUser}
         authToken={authToken}
+        codMaxDistanceKm={data?.settings?.codMaxDistanceKm ?? 30}
         onUpdateQty={handleUpdateQty}
         onRemove={handleRemoveFromCart}
         onClear={handleClearCart}

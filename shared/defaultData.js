@@ -7,6 +7,7 @@ export const DEFAULT_DATA = {
     address: 'AlphaTails Pet Studio, Main Road, Bengaluru',
     adminEmail: 'alphatails.support@gmail.com',
     adminPin: '1234',
+    codMaxDistanceKm: 30,
     siteImages: {
       studioRoom: '/images/studio-room.jpg',
       dogBath: '/images/dog-bath.jpg',

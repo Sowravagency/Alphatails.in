@@ -219,6 +219,16 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, d
   const deliveryInfo = source === 'offline'
     ? { fee: 0, distanceKm: 0, mode: 'offline' }
     : calculateDeliveryFee({ coords: deliveryCoords, paymentMethod, items: resolvedItems });
+  const codMaxKm = Number.isFinite(Number(db.settings?.codMaxDistanceKm)) && Number(db.settings.codMaxDistanceKm) > 0
+    ? Number(db.settings.codMaxDistanceKm)
+    : 30;
+  const isPayOnDelivery = paymentMethod === 'Cash on Delivery' || paymentMethod === 'UPI on Delivery';
+  if (source !== 'offline' && isPayOnDelivery && deliveryInfo.ready && deliveryInfo.distanceKm > codMaxKm) {
+    return {
+      error: `Cash on Delivery & UPI on Delivery are available only within ${codMaxKm} km of our store (${deliveryInfo.distanceKm} km away). Please choose Online Payment (Cashfree) or Store Pickup.`,
+      statusCode: 400,
+    };
+  }
   const deliveryFee = deliveryInfo.fee || 0;
   const total = Math.max(0, subtotal - discountAmount + deliveryFee);
 
@@ -1177,10 +1187,17 @@ export async function onRequest(context) {
             productId: String(body.promoBanner.productId || '').trim(),
           };
         }
+        if (body.codMaxDistanceKm !== undefined) {
+          const parsedKm = Number(body.codMaxDistanceKm);
+          if (Number.isFinite(parsedKm) && parsedKm >= 1 && parsedKm <= 500) {
+            db.settings.codMaxDistanceKm = Math.round(parsedKm * 10) / 10;
+          }
+        }
         await writeKV(env, db);
         return jsonResponse({
           siteImages: db.settings.siteImages,
           promoBanner: db.settings.promoBanner,
+          codMaxDistanceKm: db.settings.codMaxDistanceKm ?? 30,
         });
       }
 

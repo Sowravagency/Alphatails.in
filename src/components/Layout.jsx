@@ -2,7 +2,7 @@ import "../styles/layout.css";
 import FestivalDecor, { FestivalGreetingBar } from "../festivals/FestivalDecor.jsx";
 import AlphaTailsLogo from "./AlphaTailsLogo.jsx";
 import { useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   PawPrint, ShoppingBag, Menu, X, Search, User,
   ArrowRight, Droplets, Scissors, Sparkles, Home,
@@ -23,6 +23,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const closeDrawer = () => setDrawerOpen(false);
 
@@ -235,10 +236,12 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
         </div>
       </footer>
 
-      {/* Mobile Floating Call Button */}
-      <a href={phoneHref} className="mobile-fab-call" aria-label="Call AlphaTails studio">
-        <Phone size={22} />
-      </a>
+      {/* Mobile Floating Call Button (Contact page only) */}
+      {pathname === '/contact' && (
+        <a href={phoneHref} className="mobile-fab-call" aria-label="Call AlphaTails studio">
+          <Phone size={22} />
+        </a>
+      )}
 
       {/* Mobile Bottom Navigation Bar (matches desktop header options — NO Admin tab!) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">

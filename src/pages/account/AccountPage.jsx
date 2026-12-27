@@ -331,7 +331,7 @@ export default function AccountPage({ user, token, authLoading = false, onAuthSu
             </button>
           </div>
 
-          {error && <div className="alert alert-error">{error}</div>}
+          {error && <div className="alert alert-error" role="alert" style={{ fontWeight: 600 }}>{error}</div>}
           {resetNotice && <div className="alert alert-success">{resetNotice}</div>}
 
           {mode === 'forgot' ? (

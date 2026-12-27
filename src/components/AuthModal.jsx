@@ -151,7 +151,7 @@ export default function AuthModal({ open, title, subtitle, onClose, onAuthSucces
           </button>
         </div>
 
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && <div className="alert alert-error" role="alert" style={{ fontWeight: 600 }}>{error}</div>}
         {resetNotice && <div className="alert alert-success">{resetNotice}</div>}
 
         {mode === 'forgot' ? (

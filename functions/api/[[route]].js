@@ -379,8 +379,16 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Please enter your password.' }, 400);
       }
       const user = db.users.find((u) => u.email === email);
-      if (!user || !(await verifyPassword(password, user.passwordHash))) {
-        return jsonResponse({ error: 'Invalid email or password.' }, 401);
+      let passwordOk = false;
+      if (user) {
+        try {
+          passwordOk = await verifyPassword(password, user.passwordHash);
+        } catch {
+          passwordOk = false;
+        }
+      }
+      if (!user || !passwordOk) {
+        return jsonResponse({ error: 'Wrong email or password. Please try again.' }, 401);
       }
       const token = generateToken();
       db.sessions[token] = user.id;

@@ -36,7 +36,7 @@ export default {
     }
 
     if (url.pathname.startsWith('/api/')) {
-      const apiRes = await handleApi({ request, env, ctx });
+      const apiRes = await handleApi({ request, env, ctx, waitUntil: (p) => ctx.waitUntil(p) });
       return withSecurityHeaders(apiRes);
     }
 

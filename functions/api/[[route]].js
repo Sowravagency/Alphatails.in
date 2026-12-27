@@ -1,6 +1,7 @@
 import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
 import { getActiveOfferForProduct } from '../../shared/offerPricing.js';
 import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
+import { notifyBookingCreated, notifyOrderCreated } from '../../shared/notifications.js';
 import {
   hasSupabaseConfig,
   readSupabaseDB,
@@ -632,6 +633,9 @@ export async function onRequest(context) {
       };
       db.bookings.unshift(booking);
       await writeKV(env, db);
+      const bkNotify = notifyBookingCreated(env, db, booking);
+      if (context.waitUntil) context.waitUntil(bkNotify);
+      else await bkNotify;
       return jsonResponse(booking, 201);
     }
 
@@ -660,6 +664,9 @@ export async function onRequest(context) {
       });
       if (result.error) return jsonResponse({ error: result.error }, result.statusCode);
       await writeKV(env, db);
+      const ordNotify = notifyOrderCreated(env, db, result.order);
+      if (context.waitUntil) context.waitUntil(ordNotify);
+      else await ordNotify;
       return jsonResponse(result.order, 201);
     }
 

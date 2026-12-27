@@ -125,8 +125,8 @@ export async function notifyBookingCreated(env, db, booking) {
 
   const customerHtml = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;">
-      <h2 style="color:#123b36;margin:0 0 8px;">Booking Confirmed! 🐾</h2>
-      <p style="color:#334155;margin:0 0 16px;">Hi ${esc(booking.customerName)}, your appointment at <strong>AlphaTails</strong> has been received.</p>
+      <h2 style="color:#123b36;margin:0 0 8px;">We Have Received Your Booking!</h2>
+      <p style="color:#334155;font-size:15px;line-height:1.5;margin:0 0 16px;">Hi ${esc(booking.customerName)}, thank you for choosing <strong>AlphaTails</strong>. We have received your appointment request and our team will review it shortly.</p>
       <div style="background:#f0fdfa;border:1px solid #ccfbf1;border-radius:10px;padding:14px;font-size:14px;color:#0f172a;line-height:1.7;">
         <div><strong>Booking ID:</strong> ${esc(booking.id)}</div>
         <div><strong>Pet:</strong> ${esc(booking.petName)}${booking.petBreed ? ` (${esc(booking.petBreed)})` : ''}</div>
@@ -135,8 +135,15 @@ export async function notifyBookingCreated(env, db, booking) {
         <div><strong>Date & Time:</strong> ${esc(booking.date)} at ${esc(booking.timeSlot)}</div>
         <div><strong>Estimated Total:</strong> ${esc(inr(booking.price))}</div>
       </div>
-      <p style="color:#64748b;font-size:13px;margin:16px 0 0;">Need to reschedule or have a question? Call us at <strong>+91 73960 54974</strong>.</p>
-      <p style="color:#94a3b8;font-size:12px;margin:12px 0 0;">Team AlphaTails · Tirupati</p>
+      <p style="color:#334155;font-size:14px;line-height:1.5;margin:16px 0 12px;">
+        To check your live booking status anytime, please visit your profile under <strong>My Account → Bookings</strong>.
+      </p>
+      <div style="margin:0 0 18px;">
+        <a href="https://alphatails.in/account" style="display:inline-block;background:#123b36;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:8px;">Check Booking Status in My Profile</a>
+      </div>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0;" />
+      <p style="color:#64748b;font-size:13px;margin:0;">Need to reschedule or have a question? Call us at <strong>+91 73960 54974</strong>.</p>
+      <p style="color:#94a3b8;font-size:12px;margin:8px 0 0;">Warm regards,<br />Team AlphaTails · Tirupati</p>
     </div>`;
 
   const ownerHtml = `
@@ -162,7 +169,7 @@ export async function notifyBookingCreated(env, db, booking) {
         await sleep(600);
         await sendResendEmail(env, {
           to: customerEmail,
-          subject: `AlphaTails Booking Confirmed — ${booking.id}`,
+          subject: `We Have Received Your Booking — ${booking.id}`,
           html: customerHtml,
         });
       }
@@ -192,8 +199,8 @@ export async function notifyOrderCreated(env, db, order) {
 
   const customerHtml = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;">
-      <h2 style="color:#123b36;margin:0 0 8px;">Order Confirmed! 🛍️</h2>
-      <p style="color:#334155;margin:0 0 16px;">Hi ${esc(order.customerName)}, thank you for ordering from <strong>AlphaTails</strong>.</p>
+      <h2 style="color:#123b36;margin:0 0 8px;">We Have Received Your Order!</h2>
+      <p style="color:#334155;font-size:15px;line-height:1.5;margin:0 0 16px;">Hi ${esc(order.customerName)}, thank you for shopping with <strong>AlphaTails</strong>. We have received your order and our team is preparing it for you.</p>
       <div style="background:#f0fdfa;border:1px solid #ccfbf1;border-radius:10px;padding:14px;font-size:14px;color:#0f172a;line-height:1.6;">
         <div><strong>Order ID:</strong> ${esc(order.id)}</div>
         <div><strong>Payment:</strong> ${esc(order.paymentMethod || 'N/A')}</div>
@@ -203,8 +210,15 @@ export async function notifyOrderCreated(env, db, order) {
         <div><strong>Delivery Fee:</strong> ${order.deliveryFee > 0 ? esc(inr(order.deliveryFee)) : 'FREE'}</div>
         <div style="font-size:16px;margin-top:6px;"><strong>Grand Total: ${esc(inr(order.total))}</strong></div>
       </div>
-      <p style="color:#64748b;font-size:13px;margin:16px 0 0;">Questions about your order? Call us at <strong>+91 73960 54974</strong>.</p>
-      <p style="color:#94a3b8;font-size:12px;margin:12px 0 0;">Team AlphaTails · Tirupati</p>
+      <p style="color:#334155;font-size:14px;line-height:1.5;margin:16px 0 12px;">
+        To check your live order status and updates anytime, please visit your profile under <strong>My Account → Orders</strong>.
+      </p>
+      <div style="margin:0 0 18px;">
+        <a href="https://alphatails.in/account" style="display:inline-block;background:#123b36;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:8px;">Check Order Status in My Profile</a>
+      </div>
+      <hr style="border:none;border-top:1px solid #e2e8f0;margin:16px 0;" />
+      <p style="color:#64748b;font-size:13px;margin:0;">Questions about your order? Call us at <strong>+91 73960 54974</strong>.</p>
+      <p style="color:#94a3b8;font-size:12px;margin:8px 0 0;">Warm regards,<br />Team AlphaTails · Tirupati</p>
     </div>`;
 
   const ownerHtml = `
@@ -228,7 +242,7 @@ export async function notifyOrderCreated(env, db, order) {
         await sleep(600);
         await sendResendEmail(env, {
           to: customerEmail,
-          subject: `AlphaTails Order Confirmed — ${order.id}`,
+          subject: `We Have Received Your Order — ${order.id}`,
           html: customerHtml,
         });
       }

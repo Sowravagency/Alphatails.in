@@ -562,7 +562,7 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Please log in or sign up before booking a service slot.' }, 401);
       }
 
-      const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, homeVisit, homeAddress, date, timeSlot, notes } = body;
+      const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, homeVisit, homeAddress, couponCode, date, timeSlot, notes } = body;
       const rawItems = Array.isArray(reqServices) && reqServices.length > 0
         ? reqServices
         : (serviceId ? [{ serviceId, size }] : []);
@@ -621,11 +621,26 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Please enter your home address for Home Visit.' }, 400);
       }
       const homeVisitFee = isHomeVisit ? resolvedItems.length * 499 : 0;
-      const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0) + homeVisitFee;
+      const grossTotal = resolvedItems.reduce((sum, x) => sum + x.price, 0) + homeVisitFee;
+      let appliedCouponCode = '';
+      let discountAmount = 0;
+      let matchedCoupon = null;
+      if (couponCode && String(couponCode).trim()) {
+        const check = computeCouponDiscount(db, couponCode, grossTotal);
+        if (check.error) return jsonResponse({ error: check.error }, check.statusCode);
+        appliedCouponCode = check.coupon.code;
+        discountAmount = check.discountAmount;
+        matchedCoupon = check.coupon;
+      }
+      const totalPrice = Math.max(0, grossTotal - discountAmount);
+      if (matchedCoupon) {
+        matchedCoupon.usageCount = (Number(matchedCoupon.usageCount) || 0) + 1;
+      }
       const uniqueCats = [...new Set(resolvedItems.map((x) => x.categoryName))];
       const uniqueSizes = [...new Set(resolvedItems.map((x) => x.size))];
       const joinedNotes = [
         isHomeVisit ? `Home Visit Address: ${cleanHomeAddress} (+₹${homeVisitFee})` : '',
+        appliedCouponCode ? `Coupon: ${appliedCouponCode} (-₹${discountAmount})` : '',
         (notes || '').trim(),
       ].filter(Boolean).join('\n');
       const booking = {

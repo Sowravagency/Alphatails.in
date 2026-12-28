@@ -71,6 +71,27 @@ export default function App() {
   });
   const [cartOpen, setCartOpen] = useState(false);
 
+  // Mobile Back button closes the Cart Drawer instead of navigating away behind it
+  useEffect(() => {
+    if (!cartOpen) return undefined;
+    window.history.pushState({ cartDrawerOpen: true }, '');
+    const handlePopState = () => {
+      setCartOpen(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [cartOpen]);
+
+  const handleCloseCart = useCallback(() => {
+    if (window.history.state?.cartDrawerOpen) {
+      window.history.back();
+    } else {
+      setCartOpen(false);
+    }
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem('at_cart', JSON.stringify(cart));
@@ -339,7 +360,7 @@ export default function App() {
 
       <CartDrawer
         open={cartOpen}
-        onClose={() => setCartOpen(false)}
+        onClose={handleCloseCart}
         cart={cart}
         user={currentUser}
         authToken={authToken}

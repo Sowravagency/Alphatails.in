@@ -2,7 +2,7 @@ import "./appointment.css";
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Calendar, Clock, CheckCircle2, AlertTriangle, Inbox, X } from 'lucide-react';
-import { createBooking, formatINR } from '../../api.js';
+import { createBooking, validateCoupon, formatINR } from '../../api.js';
 
 function todayISO() {
   const d = new Date();
@@ -26,6 +26,10 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
   const [selectedServices, setSelectedServices] = useState([]); // [{ serviceId, size }]
   const [homeVisit, setHomeVisit] = useState(false);
   const [homeAddress, setHomeAddress] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [date, setDate] = useState(todayISO());
   const [timeSlot, setTimeSlot] = useState('');
   const [form, setForm] = useState({
@@ -118,7 +122,31 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
 
   const servicesSubtotal = resolvedSelected.reduce((sum, item) => sum + item.price, 0);
   const homeVisitCharge = homeVisit ? resolvedSelected.length * HOME_VISIT_FEE_PER_SERVICE : 0;
-  const totalPrice = servicesSubtotal + homeVisitCharge;
+  const grossTotal = servicesSubtotal + homeVisitCharge;
+  const discountAmount = appliedCoupon ? Math.min(grossTotal, appliedCoupon.discountAmount || 0) : 0;
+  const totalPrice = Math.max(0, grossTotal - discountAmount);
+
+  async function handleApplyCoupon() {
+    setCouponError('');
+    if (resolvedSelected.length === 0) {
+      setCouponError('Please select at least one service first.');
+      return;
+    }
+    if (!couponInput.trim()) {
+      setCouponError('Enter a coupon code.');
+      return;
+    }
+    setApplyingCoupon(true);
+    try {
+      const res = await validateCoupon(couponInput.trim(), grossTotal);
+      setAppliedCoupon(res);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(err.message);
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -155,6 +183,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
           size: resolvedSelected[0].size,
           homeVisit,
           homeAddress: homeVisit ? homeAddress.trim() : '',
+          couponCode: appliedCoupon?.coupon?.code || '',
           date,
           timeSlot,
         },
@@ -164,6 +193,9 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
       setSelectedServices([]);
       setHomeVisit(false);
       setHomeAddress('');
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponError('');
       setTimeSlot('');
       setForm((prev) => ({ ...prev, petName: '', petBreed: '', notes: '' }));
       onBookingSuccess();
@@ -534,6 +566,51 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                     </div>
 
                     {resolvedSelected.length > 0 && (
+                      <div className="form-group">
+                        <label>Have a Coupon Code?</label>
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <input
+                            className="input"
+                            placeholder="Enter code (e.g. WELCOME10)"
+                            value={couponInput}
+                            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                            disabled={Boolean(appliedCoupon)}
+                          />
+                          {appliedCoupon ? (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                setAppliedCoupon(null);
+                                setCouponInput('');
+                                setCouponError('');
+                              }}
+                            >
+                              Remove
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={handleApplyCoupon}
+                              disabled={applyingCoupon}
+                            >
+                              {applyingCoupon ? '...' : 'Apply'}
+                            </button>
+                          )}
+                        </div>
+                        {couponError && (
+                          <div style={{ color: 'var(--danger)', fontSize: '0.8rem', marginTop: 6 }}>{couponError}</div>
+                        )}
+                        {appliedCoupon && (
+                          <div style={{ color: 'var(--brand)', fontSize: '0.82rem', fontWeight: 700, marginTop: 6 }}>
+                            Coupon "{appliedCoupon.coupon.code}" applied — you save {formatINR(discountAmount)}!
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {resolvedSelected.length > 0 && (
                       <div
                         style={{
                           background: 'var(--brand-light)',
@@ -551,6 +628,12 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', color: 'var(--brand)', fontWeight: 600 }}>
                             <span>Home Visit ({resolvedSelected.length} × {formatINR(HOME_VISIT_FEE_PER_SERVICE)})</span>
                             <span>+ {formatINR(homeVisitCharge)}</span>
+                          </div>
+                        )}
+                        {discountAmount > 0 && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', color: 'var(--brand)', fontWeight: 700 }}>
+                            <span>Coupon Discount ({appliedCoupon?.coupon?.code})</span>
+                            <span>- {formatINR(discountAmount)}</span>
                           </div>
                         )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed rgba(2,48,71,0.18)', paddingTop: 6 }}>

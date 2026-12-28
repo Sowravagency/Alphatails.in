@@ -19,7 +19,7 @@ const DRAWER_ITEMS = [
   { title: 'My Account', desc: 'Sign in, orders & booked slots', icon: User, to: '/account' },
 ];
 
-export default function Layout({ children, cartCount, onOpenCart, settings, user }) {
+export default function Layout({ children, cartCount, onOpenCart, settings, offers = [], user }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
@@ -50,11 +50,36 @@ export default function Layout({ children, cartCount, onOpenCart, settings, user
   const supportEmail = settings?.email && settings.email !== 'hello@alphatails.in' ? settings.email : 'alphatails.support@gmail.com';
   const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(supportEmail)}`;
   const instaHref = 'https://www.instagram.com/sowravagency?knvt=MWdodzhpMmlheWNsaA==';
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const activeOffers = (Array.isArray(offers) ? offers : []).filter(
+    (o) => o && o.active !== false && (!o.validUntil || o.validUntil >= todayStr)
+  );
 
   return (
     <div className="app-shell">
       <FestivalDecor />
       <FestivalGreetingBar />
+      {/* Scrolling Special Offers Bar (above header) */}
+      {activeOffers.length > 0 && (
+        <div className="offer-ticker-bar" aria-label="Active Special Offers">
+          <div className="offer-ticker-track">
+            {[...activeOffers, ...activeOffers].map((offer, idx) => (
+              <Link
+                key={`${offer.id}-${idx}`}
+                to={offer.targetLink || '/shop'}
+                className="offer-ticker-item"
+              >
+                <span className="offer-ticker-badge">{offer.badge || 'Offer'}</span>
+                <strong>{offer.title}</strong>
+                {offer.discountText && <span>• {offer.discountText}</span>}
+                {offer.couponCode && (
+                  <span className="offer-ticker-code">Use code: {offer.couponCode}</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
       {/* Patterned Teal Header (Desktop, Tablet & Mobile) */}
       <header className="site-header-vetic">
         <div className="container header-vetic-inner">

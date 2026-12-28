@@ -129,10 +129,10 @@ export function sendContactMessage(payload) {
   });
 }
 
-export function validateCoupon(code, subtotal) {
+export function validateCoupon(code, subtotal, scope = '') {
   return apiRequest('/api/coupons/validate', {
     method: 'POST',
-    body: JSON.stringify({ code, subtotal }),
+    body: JSON.stringify({ code, subtotal, scope }),
   });
 }
 

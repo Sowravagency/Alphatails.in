@@ -292,6 +292,7 @@ export default function App() {
               cartCount={cartCount}
               onOpenCart={() => setCartOpen(true)}
               settings={data?.settings}
+              offers={data?.offers}
               user={currentUser}
             >
               {sessionNotice && (

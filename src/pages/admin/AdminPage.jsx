@@ -165,6 +165,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
   const emptyCouponForm = {
     code: '',
     discountType: 'percent',
+    appliesTo: 'both',
     discountValue: '',
     minOrderAmount: '',
     maxDiscount: '',
@@ -1894,6 +1895,14 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                           </select>
                         </div>
                         <div className="form-group">
+                          <label>Applies To</label>
+                          <select className="select" value={form.appliesTo || 'both'} onChange={(e) => setField('appliesTo', e.target.value)}>
+                            <option value="both">Both Shop & Services</option>
+                            <option value="shop">Shop Products Only</option>
+                            <option value="services">Services Only</option>
+                          </select>
+                        </div>
+                        <div className="form-group">
                           <label>{form.discountType === 'flat' ? 'Discount Amount (₹) *' : 'Discount Percent (%) *'}</label>
                           <input
                             type="number"
@@ -1968,6 +1977,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                   <thead>
                     <tr>
                       <th>Code</th>
+                      <th>Applies To</th>
                       <th>Discount</th>
                       <th>Min Order / Cap</th>
                       <th>Expiry & Usage</th>
@@ -1977,10 +1987,15 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                   </thead>
                   <tbody>
                     {coupons.length === 0 ? (
-                      <tr><td colSpan={6} className="muted">No coupons created yet.</td></tr>
+                      <tr><td colSpan={7} className="muted">No coupons created yet.</td></tr>
                     ) : coupons.map((c) => (
                       <tr key={c.id}>
                         <td><strong style={{ letterSpacing: '0.04em', color: '#123b36' }}>{c.code}</strong></td>
+                        <td>
+                          <span className={`badge ${c.appliesTo === 'services' ? 'badge-teal' : c.appliesTo === 'shop' ? 'badge-pending' : 'badge-completed'}`}>
+                            {c.appliesTo === 'services' ? 'Services Only' : c.appliesTo === 'shop' ? 'Shop Only' : 'Shop & Services'}
+                          </span>
+                        </td>
                         <td>
                           {c.discountType === 'flat'
                             ? `${formatINR(c.discountValue)} off`

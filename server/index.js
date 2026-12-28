@@ -40,12 +40,19 @@ function ensureShape(db) {
   return db;
 }
 
-function computeCouponDiscount(db, rawCode, subtotal) {
+function computeCouponDiscount(db, rawCode, subtotal, scope = '') {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return { error: 'Please enter a coupon code.', statusCode: 400 };
   const coupon = db.coupons.find((c) => (c.code || '').toUpperCase() === code);
   if (!coupon) return { error: `Coupon "${code}" not found.`, statusCode: 404 };
   if (coupon.active === false) return { error: `Coupon "${code}" is currently inactive.`, statusCode: 400 };
+  const appliesTo = coupon.appliesTo === 'shop' || coupon.appliesTo === 'services' ? coupon.appliesTo : 'both';
+  if (scope === 'shop' && appliesTo === 'services') {
+    return { error: `Coupon "${code}" is valid only for Services bookings.`, statusCode: 400 };
+  }
+  if (scope === 'services' && appliesTo === 'shop') {
+    return { error: `Coupon "${code}" is valid only for Shop products.`, statusCode: 400 };
+  }
   const today = new Date().toISOString().slice(0, 10);
   if (coupon.expiryDate && coupon.expiryDate < today) {
     return { error: `Coupon "${code}" has expired.`, statusCode: 400 };
@@ -372,7 +379,7 @@ app.post('/api/bookings', async (req, res) => {
   let discountAmount = 0;
   let matchedCoupon = null;
   if (couponCode && String(couponCode).trim()) {
-    const check = computeCouponDiscount(db, couponCode, grossTotal);
+    const check = computeCouponDiscount(db, couponCode, grossTotal, 'services');
     if (check.error) return res.status(check.statusCode).json({ error: check.error });
     appliedCouponCode = check.coupon.code;
     discountAmount = check.discountAmount;
@@ -455,7 +462,7 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, d
   let discountAmount = 0;
   let matchedCoupon = null;
   if (couponCode && String(couponCode).trim()) {
-    const check = computeCouponDiscount(db, couponCode, subtotal);
+    const check = computeCouponDiscount(db, couponCode, subtotal, 'shop');
     if (check.error) return { error: check.error, statusCode: check.statusCode };
     appliedCouponCode = check.coupon.code;
     discountAmount = check.discountAmount;
@@ -672,10 +679,12 @@ app.post('/api/admin/coupons', requireAdmin, async (req, res) => {
   if (req.db.coupons.some((c) => (c.code || '').toUpperCase() === code)) {
     return res.status(409).json({ error: `Coupon code "${code}" already exists.` });
   }
+  const appliesTo = req.body?.appliesTo === 'shop' || req.body?.appliesTo === 'services' ? req.body.appliesTo : 'both';
   const coupon = {
     id: generateId('cpn'),
     code,
     discountType,
+    appliesTo,
     discountValue,
     minOrderAmount: Math.max(0, Number(req.body?.minOrderAmount) || 0),
     maxDiscount: Math.max(0, Number(req.body?.maxDiscount) || 0),
@@ -694,6 +703,9 @@ app.put('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
   if (!coupon) return res.status(404).json({ error: 'Coupon not found.' });
   if (req.body.code !== undefined) coupon.code = String(req.body.code).trim().toUpperCase().replace(/\s+/g, '');
   if (req.body.discountType !== undefined) coupon.discountType = req.body.discountType === 'flat' ? 'flat' : 'percent';
+  if (req.body.appliesTo !== undefined) {
+    coupon.appliesTo = req.body.appliesTo === 'shop' || req.body.appliesTo === 'services' ? req.body.appliesTo : 'both';
+  }
   if (req.body.discountValue !== undefined) coupon.discountValue = Math.max(0, Number(req.body.discountValue));
   if (req.body.minOrderAmount !== undefined) coupon.minOrderAmount = Math.max(0, Number(req.body.minOrderAmount) || 0);
   if (req.body.maxDiscount !== undefined) coupon.maxDiscount = Math.max(0, Number(req.body.maxDiscount) || 0);

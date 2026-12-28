@@ -138,7 +138,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
     }
     setApplyingCoupon(true);
     try {
-      const res = await validateCoupon(couponInput.trim(), grossTotal);
+      const res = await validateCoupon(couponInput.trim(), grossTotal, 'services');
       setAppliedCoupon(res);
     } catch (err) {
       setAppliedCoupon(null);

@@ -150,18 +150,22 @@ export async function readSupabaseDB(env) {
       image: p.image || p.image_url || '',
       active: p.active !== false,
     })),
-    coupons: (couponsRows || []).map((c) => ({
-      id: c.id,
-      code: c.code,
-      discountType: c.discount_type || 'percent',
-      discountValue: Number(c.discount_value) || 0,
-      minOrderAmount: Number(c.min_order_amount) || 0,
-      maxDiscount: Number(c.max_discount) || 0,
-      expiryDate: c.expiry_date || '',
-      active: c.active !== false,
-      usageCount: Number(c.usage_count) || 0,
-      createdAt: c.created_at,
-    })),
+    coupons: (couponsRows || []).map((c) => {
+      const [rawType, rawScope] = String(c.discount_type || 'percent').split(':');
+      return {
+        id: c.id,
+        code: c.code,
+        discountType: rawType === 'flat' ? 'flat' : 'percent',
+        appliesTo: rawScope === 'shop' || rawScope === 'services' ? rawScope : 'both',
+        discountValue: Number(c.discount_value) || 0,
+        minOrderAmount: Number(c.min_order_amount) || 0,
+        maxDiscount: Number(c.max_discount) || 0,
+        expiryDate: c.expiry_date || '',
+        active: c.active !== false,
+        usageCount: Number(c.usage_count) || 0,
+        createdAt: c.created_at,
+      };
+    }),
     offers: (offersRows || []).map((o) => ({
       id: o.id,
       title: o.title,
@@ -328,18 +332,22 @@ export async function writeSupabaseDB(env, db) {
     active: p.active !== false,
   }));
 
-  const couponRows = (db.coupons || []).map((c) => ({
-    id: c.id,
-    code: c.code,
-    discount_type: c.discountType || 'percent',
-    discount_value: Number(c.discountValue) || 0,
-    min_order_amount: Number(c.minOrderAmount) || 0,
-    max_discount: Number(c.maxDiscount) || 0,
-    expiry_date: c.expiryDate || '',
-    active: c.active !== false,
-    usage_count: Number(c.usageCount) || 0,
-    created_at: c.createdAt || new Date().toISOString(),
-  }));
+  const couponRows = (db.coupons || []).map((c) => {
+    const baseType = c.discountType === 'flat' ? 'flat' : 'percent';
+    const scope = c.appliesTo === 'shop' || c.appliesTo === 'services' ? c.appliesTo : 'both';
+    return {
+      id: c.id,
+      code: c.code,
+      discount_type: scope === 'both' ? baseType : `${baseType}:${scope}`,
+      discount_value: Number(c.discountValue) || 0,
+      min_order_amount: Number(c.minOrderAmount) || 0,
+      max_discount: Number(c.maxDiscount) || 0,
+      expiry_date: c.expiryDate || '',
+      active: c.active !== false,
+      usage_count: Number(c.usageCount) || 0,
+      created_at: c.createdAt || new Date().toISOString(),
+    };
+  });
 
   const offerRows = (db.offers || []).map((o) => ({
     id: o.id,

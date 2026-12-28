@@ -108,7 +108,7 @@ export default function CartDrawer({
     }
     setApplyingCoupon(true);
     try {
-      const res = await validateCoupon(couponInput.trim(), subtotal);
+      const res = await validateCoupon(couponInput.trim(), subtotal, 'shop');
       setAppliedCoupon(res);
     } catch (err) {
       setAppliedCoupon(null);

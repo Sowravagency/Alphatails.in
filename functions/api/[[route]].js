@@ -57,12 +57,19 @@ function ensureShape(db) {
   return db;
 }
 
-function computeCouponDiscount(db, rawCode, subtotal) {
+function computeCouponDiscount(db, rawCode, subtotal, scope = '') {
   const code = String(rawCode || '').trim().toUpperCase();
   if (!code) return { error: 'Please enter a coupon code.', statusCode: 400 };
   const coupon = db.coupons.find((c) => (c.code || '').toUpperCase() === code);
   if (!coupon) return { error: `Coupon "${code}" not found.`, statusCode: 404 };
   if (coupon.active === false) return { error: `Coupon "${code}" is currently inactive.`, statusCode: 400 };
+  const appliesTo = coupon.appliesTo === 'shop' || coupon.appliesTo === 'services' ? coupon.appliesTo : 'both';
+  if (scope === 'shop' && appliesTo === 'services') {
+    return { error: `Coupon "${code}" is valid only for Services bookings.`, statusCode: 400 };
+  }
+  if (scope === 'services' && appliesTo === 'shop') {
+    return { error: `Coupon "${code}" is valid only for Shop products.`, statusCode: 400 };
+  }
   const today = new Date().toISOString().slice(0, 10);
   if (coupon.expiryDate && coupon.expiryDate < today) {
     return { error: `Coupon "${code}" has expired.`, statusCode: 400 };
@@ -210,7 +217,7 @@ function buildOrder(db, { source, userId, customerName, phone, email, address, d
   let discountAmount = 0;
   let matchedCoupon = null;
   if (couponCode && String(couponCode).trim()) {
-    const check = computeCouponDiscount(db, couponCode, subtotal);
+    const check = computeCouponDiscount(db, couponCode, subtotal, 'shop');
     if (check.error) return { error: check.error, statusCode: check.statusCode };
     appliedCouponCode = check.coupon.code;
     discountAmount = check.discountAmount;
@@ -302,7 +309,8 @@ export async function onRequest(context) {
     // Public: Validate Coupon
     if (method === 'POST' && route === '/coupons/validate') {
       const subtotal = Math.max(0, Number(body.subtotal) || 0);
-      const result = computeCouponDiscount(db, body.code, subtotal);
+      const scope = body.scope === 'shop' || body.scope === 'services' ? body.scope : '';
+      const result = computeCouponDiscount(db, body.code, subtotal, scope);
       if (result.error) return jsonResponse({ error: result.error }, result.statusCode);
       return jsonResponse({
         valid: true,
@@ -626,7 +634,7 @@ export async function onRequest(context) {
       let discountAmount = 0;
       let matchedCoupon = null;
       if (couponCode && String(couponCode).trim()) {
-        const check = computeCouponDiscount(db, couponCode, grossTotal);
+        const check = computeCouponDiscount(db, couponCode, grossTotal, 'services');
         if (check.error) return jsonResponse({ error: check.error }, check.statusCode);
         appliedCouponCode = check.coupon.code;
         discountAmount = check.discountAmount;
@@ -934,10 +942,12 @@ export async function onRequest(context) {
         if (db.coupons.some((c) => (c.code || '').toUpperCase() === code)) {
           return jsonResponse({ error: `Coupon code "${code}" already exists.` }, 409);
         }
+        const appliesTo = body.appliesTo === 'shop' || body.appliesTo === 'services' ? body.appliesTo : 'both';
         const coupon = {
           id: generateId('cpn'),
           code,
           discountType,
+          appliesTo,
           discountValue,
           minOrderAmount: Math.max(0, Number(body.minOrderAmount) || 0),
           maxDiscount: Math.max(0, Number(body.maxDiscount) || 0),
@@ -959,6 +969,9 @@ export async function onRequest(context) {
           if (!coupon) return jsonResponse({ error: 'Coupon not found.' }, 404);
           if (body.code !== undefined) coupon.code = String(body.code).trim().toUpperCase().replace(/\s+/g, '');
           if (body.discountType !== undefined) coupon.discountType = body.discountType === 'flat' ? 'flat' : 'percent';
+          if (body.appliesTo !== undefined) {
+            coupon.appliesTo = body.appliesTo === 'shop' || body.appliesTo === 'services' ? body.appliesTo : 'both';
+          }
           if (body.discountValue !== undefined) coupon.discountValue = Math.max(0, Number(body.discountValue));
           if (body.minOrderAmount !== undefined) coupon.minOrderAmount = Math.max(0, Number(body.minOrderAmount) || 0);
           if (body.maxDiscount !== undefined) coupon.maxDiscount = Math.max(0, Number(body.maxDiscount) || 0);

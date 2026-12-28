@@ -14,10 +14,11 @@
 .offer-ticker-track {
   display: inline-flex;
   align-items: center;
-  gap: 36px;
-  padding: 9px 18px;
-  min-width: 100%;
-  animation: offerTickerScroll 24s linear infinite;
+  gap: 48px;
+  padding: 9px 0;
+  padding-left: 100%;
+  will-change: transform;
+  animation: offerTickerScroll 18s linear infinite;
 }
 .offer-ticker-bar:hover .offer-ticker-track {
   animation-play-state: paused;
@@ -53,7 +54,7 @@
 }
 @keyframes offerTickerScroll {
   0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+  100% { transform: translateX(-100%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .offer-ticker-track {

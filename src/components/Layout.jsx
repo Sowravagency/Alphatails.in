@@ -88,9 +88,9 @@ export default function Layout({ children, cartCount, onOpenCart, settings, offe
       {tickerItems.length > 0 && (
         <div className="offer-ticker-bar" aria-label="Active Offers and Coupons">
           <div className="offer-ticker-track">
-            {[...tickerItems, ...tickerItems].map((item, idx) => (
+            {tickerItems.map((item) => (
               <Link
-                key={`${item.id}-${idx}`}
+                key={item.id}
                 to={item.to}
                 className="offer-ticker-item"
               >

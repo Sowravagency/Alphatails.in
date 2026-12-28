@@ -562,7 +562,7 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Please log in or sign up before booking a service slot.' }, 401);
       }
 
-      const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, date, timeSlot, notes } = body;
+      const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, homeVisit, homeAddress, date, timeSlot, notes } = body;
       const rawItems = Array.isArray(reqServices) && reqServices.length > 0
         ? reqServices
         : (serviceId ? [{ serviceId, size }] : []);
@@ -615,9 +615,19 @@ export async function onRequest(context) {
       );
       if (alreadyBooked) return jsonResponse({ error: 'This time slot is already booked. Please choose another.' }, 409);
 
-      const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0);
+      const isHomeVisit = Boolean(homeVisit);
+      const cleanHomeAddress = String(homeAddress || '').trim();
+      if (isHomeVisit && !cleanHomeAddress) {
+        return jsonResponse({ error: 'Please enter your home address for Home Visit.' }, 400);
+      }
+      const homeVisitFee = isHomeVisit ? resolvedItems.length * 499 : 0;
+      const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0) + homeVisitFee;
       const uniqueCats = [...new Set(resolvedItems.map((x) => x.categoryName))];
       const uniqueSizes = [...new Set(resolvedItems.map((x) => x.size))];
+      const joinedNotes = [
+        isHomeVisit ? `Home Visit Address: ${cleanHomeAddress} (+₹${homeVisitFee})` : '',
+        (notes || '').trim(),
+      ].filter(Boolean).join('\n');
       const booking = {
         id: generateId('BK'),
         userId: user.id,
@@ -627,7 +637,7 @@ export async function onRequest(context) {
         petName: petName.trim(),
         petBreed: (petBreed || '').trim(),
         serviceId: resolvedItems.map((x) => x.serviceId).join(','),
-        serviceName: resolvedItems.map((x) => x.serviceName).join(' + '),
+        serviceName: `${resolvedItems.map((x) => x.serviceName).join(' + ')}${isHomeVisit ? ' (Home Visit)' : ''}`,
         categoryName: uniqueCats.join(', '),
         size: resolvedItems.length === 1
           ? resolvedItems[0].size
@@ -635,7 +645,7 @@ export async function onRequest(context) {
         price: totalPrice,
         date,
         timeSlot,
-        notes: (notes || '').trim(),
+        notes: joinedNotes,
         status: 'pending',
         createdAt: new Date().toISOString(),
       };

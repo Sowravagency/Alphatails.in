@@ -35,6 +35,9 @@ export function parseWeightToKg(weightStr) {
   return val / 1000;
 }
 
+// Extra packaging weight added for cardboard box during courier shipping (kg)
+export const PACKAGING_WEIGHT_KG = 2;
+
 export function getTotalWeightKg(items = []) {
   if (!Array.isArray(items) || items.length === 0) return 0.5;
   let total = 0;
@@ -86,16 +89,20 @@ export function calculateDeliveryFee({ coords, paymentMethod, items = [], storeC
   }
 
   // 3) Outstation Courier (> 50 km): DTDC / Delhivery / Professional Courier model
-  //    Weight-based: ₹60 for first 0.5 kg + ₹30 per additional 0.5 kg
-  const totalWeightKg = getTotalWeightKg(items);
+  //    Weight-based: product weight + 2 kg cardboard box packaging buffer
+  //    ₹60 for first 0.5 kg + ₹30 per additional 0.5 kg
+  const itemsWeightKg = getTotalWeightKg(items);
+  const totalWeightKg = Math.round((itemsWeightKg + PACKAGING_WEIGHT_KG) * 100) / 100;
   const slabs = Math.max(1, Math.ceil(totalWeightKg / 0.5));
   const fee = 60 + (slabs - 1) * 30;
   return {
     fee,
     distanceKm,
+    itemsWeightKg,
+    packagingWeightKg: PACKAGING_WEIGHT_KG,
     weightKg: totalWeightKg,
     mode: 'courier',
-    label: `${distanceKm} km • Courier (DTDC / Delhivery • ${totalWeightKg} kg)`,
+    label: `${distanceKm} km • Courier (DTDC / Delhivery • ${totalWeightKg} kg incl. ${PACKAGING_WEIGHT_KG} kg box)`,
     ready: true,
   };
 }

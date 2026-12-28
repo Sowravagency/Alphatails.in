@@ -309,7 +309,7 @@ app.post('/api/bookings', async (req, res) => {
     return res.status(401).json({ error: 'Please log in or sign up before booking a service slot.' });
   }
 
-  const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, date, timeSlot, notes } = req.body || {};
+  const { customerName, phone, email, petName, petBreed, serviceId, size, services: reqServices, homeVisit, homeAddress, date, timeSlot, notes } = req.body || {};
   const rawItems = Array.isArray(reqServices) && reqServices.length > 0
     ? reqServices
     : (serviceId ? [{ serviceId, size }] : []);
@@ -361,9 +361,19 @@ app.post('/api/bookings', async (req, res) => {
   );
   if (alreadyBooked) return res.status(409).json({ error: 'This time slot is already booked. Please choose another.' });
 
-  const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0);
+  const isHomeVisit = Boolean(homeVisit);
+  const cleanHomeAddress = String(homeAddress || '').trim();
+  if (isHomeVisit && !cleanHomeAddress) {
+    return res.status(400).json({ error: 'Please enter your home address for Home Visit.' });
+  }
+  const homeVisitFee = isHomeVisit ? resolvedItems.length * 499 : 0;
+  const totalPrice = resolvedItems.reduce((sum, x) => sum + x.price, 0) + homeVisitFee;
   const uniqueCats = [...new Set(resolvedItems.map((x) => x.categoryName))];
   const uniqueSizes = [...new Set(resolvedItems.map((x) => x.size))];
+  const joinedNotes = [
+    isHomeVisit ? `Home Visit Address: ${cleanHomeAddress} (+₹${homeVisitFee})` : '',
+    (notes || '').trim(),
+  ].filter(Boolean).join('\n');
   const booking = {
     id: generateId('BK'),
     userId: user.id,
@@ -373,7 +383,7 @@ app.post('/api/bookings', async (req, res) => {
     petName: petName.trim(),
     petBreed: (petBreed || '').trim(),
     serviceId: resolvedItems.map((x) => x.serviceId).join(','),
-    serviceName: resolvedItems.map((x) => x.serviceName).join(' + '),
+    serviceName: `${resolvedItems.map((x) => x.serviceName).join(' + ')}${isHomeVisit ? ' (Home Visit)' : ''}`,
     categoryName: uniqueCats.join(', '),
     size: resolvedItems.length === 1
       ? resolvedItems[0].size
@@ -381,7 +391,7 @@ app.post('/api/bookings', async (req, res) => {
     price: totalPrice,
     date,
     timeSlot,
-    notes: (notes || '').trim(),
+    notes: joinedNotes,
     status: 'pending',
     createdAt: new Date().toISOString(),
   };

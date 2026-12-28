@@ -12,6 +12,8 @@ function todayISO() {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+const HOME_VISIT_FEE_PER_SERVICE = 499;
+
 export default function AppointmentPage({ data, user, authToken, onBookingSuccess, onRequireAuth }) {
   const [searchParams] = useSearchParams();
   const categories = data?.categories || [];
@@ -22,6 +24,8 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
   const [activeCatId, setActiveCatId] = useState(initialCat);
   const [activeSubCatId, setActiveSubCatId] = useState('all');
   const [selectedServices, setSelectedServices] = useState([]); // [{ serviceId, size }]
+  const [homeVisit, setHomeVisit] = useState(false);
+  const [homeAddress, setHomeAddress] = useState('');
   const [date, setDate] = useState(todayISO());
   const [timeSlot, setTimeSlot] = useState('');
   const [form, setForm] = useState({
@@ -112,7 +116,9 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
   const blockedForDate = schedule.blockedSlots?.[date] || [];
   const bookedForDate = schedule.bookedSlotsByDate?.[date] || [];
 
-  const totalPrice = resolvedSelected.reduce((sum, item) => sum + item.price, 0);
+  const servicesSubtotal = resolvedSelected.reduce((sum, item) => sum + item.price, 0);
+  const homeVisitCharge = homeVisit ? resolvedSelected.length * HOME_VISIT_FEE_PER_SERVICE : 0;
+  const totalPrice = servicesSubtotal + homeVisitCharge;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -123,6 +129,10 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
     }
     if (!date || !timeSlot) {
       setError('Please select a date and available time slot.');
+      return;
+    }
+    if (homeVisit && !homeAddress.trim()) {
+      setError('Please enter your home address for the Home Visit service.');
       return;
     }
     // Pop up Login / Sign Up modal ONLY when clicking Confirm Booking
@@ -143,6 +153,8 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
           services: resolvedSelected.map((x) => ({ serviceId: x.serviceId, size: x.size })),
           serviceId: resolvedSelected[0].serviceId,
           size: resolvedSelected[0].size,
+          homeVisit,
+          homeAddress: homeVisit ? homeAddress.trim() : '',
           date,
           timeSlot,
         },
@@ -150,6 +162,8 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
       );
       setConfirmedBooking(booking);
       setSelectedServices([]);
+      setHomeVisit(false);
+      setHomeAddress('');
       setTimeSlot('');
       setForm((prev) => ({ ...prev, petName: '', petBreed: '', notes: '' }));
       onBookingSuccess();
@@ -476,30 +490,79 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                       )}
                     </div>
 
+                    <div className="form-group">
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          padding: 12,
+                          borderRadius: 12,
+                          border: homeVisit ? '2px solid var(--brand)' : '1px solid var(--border)',
+                          background: homeVisit ? '#e9fafb' : '#ffffff',
+                          cursor: 'pointer',
+                          marginBottom: homeVisit ? 10 : 0,
+                        }}
+                      >
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <input
+                            type="checkbox"
+                            checked={homeVisit}
+                            onChange={(e) => setHomeVisit(e.target.checked)}
+                          />
+                          <span>
+                            <strong style={{ display: 'block', fontSize: '0.92rem' }}>Need Home Visit?</strong>
+                            <span className="muted" style={{ fontSize: '0.78rem' }}>
+                              Our team comes to your doorstep (+{formatINR(HOME_VISIT_FEE_PER_SERVICE)} per service)
+                            </span>
+                          </span>
+                        </span>
+                        <strong style={{ color: 'var(--brand)', whiteSpace: 'nowrap', fontSize: '0.9rem' }}>
+                          +{formatINR(HOME_VISIT_FEE_PER_SERVICE)}/svc
+                        </strong>
+                      </label>
+                      {homeVisit && (
+                        <input
+                          className="input"
+                          required
+                          value={homeAddress}
+                          onChange={(e) => setHomeAddress(e.target.value)}
+                          placeholder="Enter full home address & landmark *"
+                        />
+                      )}
+                    </div>
+
                     {resolvedSelected.length > 0 && (
                       <div
                         style={{
                           background: 'var(--brand-light)',
                           padding: 14,
                           borderRadius: 12,
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 12,
+                          display: 'grid',
+                          gap: 6,
                         }}
                       >
-                        <div>
-                          <strong style={{ display: 'block', fontSize: '0.94rem' }}>
-                            {resolvedSelected.length === 1
-                              ? resolvedSelected[0].service.name
-                              : `${resolvedSelected.length} Services Selected`}
-                          </strong>
-                          <span className="muted" style={{ fontSize: '0.84rem' }}>
-                            {resolvedSelected.map((x) => x.service.name).join(' + ')}
-                            {timeSlot ? ` • ${date} at ${timeSlot}` : ''}
-                          </span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                          <span>Services ({resolvedSelected.length})</span>
+                          <span>{formatINR(servicesSubtotal)}</span>
                         </div>
-                        <span className="price-tag">{formatINR(totalPrice)}</span>
+                        {homeVisit && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', color: 'var(--brand)', fontWeight: 600 }}>
+                            <span>Home Visit ({resolvedSelected.length} × {formatINR(HOME_VISIT_FEE_PER_SERVICE)})</span>
+                            <span>+ {formatINR(homeVisitCharge)}</span>
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed rgba(2,48,71,0.18)', paddingTop: 6 }}>
+                          <div>
+                            <strong style={{ display: 'block', fontSize: '0.94rem' }}>Total Estimate</strong>
+                            <span className="muted" style={{ fontSize: '0.78rem' }}>
+                              {resolvedSelected.map((x) => x.service.name).join(' + ')}
+                              {timeSlot ? ` • ${date} at ${timeSlot}` : ''}
+                            </span>
+                          </div>
+                          <span className="price-tag">{formatINR(totalPrice)}</span>
+                        </div>
                       </div>
                     )}
                   </div>

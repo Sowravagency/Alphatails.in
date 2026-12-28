@@ -112,6 +112,17 @@ app.get('/api/storefront', async (_req, res) => {
     services: db.services.filter((s) => s.active !== false),
     products: db.products.filter((p) => p.active !== false),
     offers: db.offers.filter((o) => o.active !== false && (!o.validUntil || o.validUntil >= todayStr)),
+    coupons: db.coupons
+      .filter((c) => c.active !== false && (!c.expiryDate || c.expiryDate >= todayStr))
+      .map((c) => ({
+        id: c.id,
+        code: c.code,
+        discountType: c.discountType,
+        appliesTo: c.appliesTo || 'both',
+        discountValue: c.discountValue,
+        minOrderAmount: c.minOrderAmount || 0,
+        expiryDate: c.expiryDate || '',
+      })),
     schedule: {
       ...db.schedule,
       bookedSlotsByDate,

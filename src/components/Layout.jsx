@@ -19,7 +19,7 @@ const DRAWER_ITEMS = [
   { title: 'My Account', desc: 'Sign in, orders & booked slots', icon: User, to: '/account' },
 ];
 
-export default function Layout({ children, cartCount, onOpenCart, settings, offers = [], user }) {
+export default function Layout({ children, cartCount, onOpenCart, settings, offers = [], coupons = [], user }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
@@ -54,26 +54,51 @@ export default function Layout({ children, cartCount, onOpenCart, settings, offe
   const activeOffers = (Array.isArray(offers) ? offers : []).filter(
     (o) => o && o.active !== false && (!o.validUntil || o.validUntil >= todayStr)
   );
+  const activeCoupons = (Array.isArray(coupons) ? coupons : []).filter(
+    (c) => c && c.active !== false && (!c.expiryDate || c.expiryDate >= todayStr)
+  );
+  const tickerItems = [
+    ...activeOffers.map((offer) => ({
+      id: `offer-${offer.id}`,
+      to: offer.targetLink || '/shop',
+      badge: offer.badge || 'Offer',
+      title: offer.title,
+      discount: offer.discountText || '',
+      code: offer.couponCode || '',
+    })),
+    ...activeCoupons.map((c) => {
+      const scopeLabel = c.appliesTo === 'services' ? 'Services' : c.appliesTo === 'shop' ? 'Shop' : 'Shop & Services';
+      const discountLabel = c.discountType === 'flat' ? `Flat ₹${c.discountValue}/- OFF` : `${c.discountValue}% OFF`;
+      return {
+        id: `cpn-${c.id}`,
+        to: c.appliesTo === 'services' ? '/appointment' : '/shop',
+        badge: `${scopeLabel} Coupon`,
+        title: discountLabel,
+        discount: c.minOrderAmount > 0 ? `Min ₹${c.minOrderAmount}/-` : '',
+        code: c.code,
+      };
+    }),
+  ];
 
   return (
     <div className="app-shell">
       <FestivalDecor />
       <FestivalGreetingBar />
-      {/* Scrolling Special Offers Bar (above header) */}
-      {activeOffers.length > 0 && (
-        <div className="offer-ticker-bar" aria-label="Active Special Offers">
+      {/* Scrolling Special Offers & Coupons Bar (above header) */}
+      {tickerItems.length > 0 && (
+        <div className="offer-ticker-bar" aria-label="Active Offers and Coupons">
           <div className="offer-ticker-track">
-            {[...activeOffers, ...activeOffers].map((offer, idx) => (
+            {[...tickerItems, ...tickerItems].map((item, idx) => (
               <Link
-                key={`${offer.id}-${idx}`}
-                to={offer.targetLink || '/shop'}
+                key={`${item.id}-${idx}`}
+                to={item.to}
                 className="offer-ticker-item"
               >
-                <span className="offer-ticker-badge">{offer.badge || 'Offer'}</span>
-                <strong>{offer.title}</strong>
-                {offer.discountText && <span>• {offer.discountText}</span>}
-                {offer.couponCode && (
-                  <span className="offer-ticker-code">Use code: {offer.couponCode}</span>
+                <span className="offer-ticker-badge">{item.badge}</span>
+                <strong>{item.title}</strong>
+                {item.discount && <span>• {item.discount}</span>}
+                {item.code && (
+                  <span className="offer-ticker-code">Use code: {item.code}</span>
                 )}
               </Link>
             ))}

@@ -10,7 +10,7 @@ import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
 
 const QUICK_TILES = [
-  { label: 'Consultation, badge: '₹499', badgeTone: 'deal', icon: Droplets, to: '/consultation?category=consultation' },
+  { label: 'Consultation', badge: '₹499', badgeTone: 'deal', icon: Droplets, to: '/consultation?category=consultation' },
   { label: 'Medicated Bath', badge: '₹699+', badgeTone: 'deal', icon: ShieldPlus, to: '/appointment?category=bathing' },
   { label: 'Nail Cutting', badge: '₹300', badgeTone: 'price', icon: Scissors, to: '/appointment?category=nails-sanitary' },
   { label: 'Ear Cleaning', badge: '₹200', badgeTone: 'price', icon: Ear, to: '/appointment?category=nails-sanitary' },

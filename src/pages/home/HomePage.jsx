@@ -257,8 +257,8 @@ export default function HomePage({ data, onAddToCart }) {
         </div>
       </section>
       
-      {/* 3. Core Services "Under One Roof" */}
-      {<section style="display: none;">Hidden content</section>}
+      {/* 3. Core Services "Under One Roof" (hidden) */}
+      {/*
       <section className="section section-tint">
         <div className="container">
           <div className="section-header">
@@ -296,6 +296,7 @@ export default function HomePage({ data, onAddToCart }) {
           </div>
         </div>
       </section>
+      */}
 
       {/* 4. Interactive Grooming Price Guide */}
       <section className="section">

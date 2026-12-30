@@ -9,6 +9,12 @@ import {
   Tag, Sparkles
 } from 'lucide-react';
 import { adminRequest, formatINR } from '../../api.js';
+import {
+  SHOP_CATEGORIES,
+  getSubCategoryOptions,
+  parseProductCategory,
+  formatProductCategory,
+} from '../../../shared/shopCategories.js';
 import AlphaTailsLogo from '../../components/AlphaTailsLogo.jsx';
 
 function todayISO() {
@@ -949,10 +955,78 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                           <label>sku</label>
                           <input className="input" value={form.sku} onChange={(e) => setField('sku', e.target.value)} placeholder="Auto if empty" />
                         </div>
-                        <div className="form-group">
-                          <label>category</label>
-                          <input className="input" value={form.category} onChange={(e) => setField('category', e.target.value)} placeholder="e.g. Nutrition, Toys" />
-                        </div>
+                        {(() => {
+                          const parsedCat = parseProductCategory(form.category);
+                          const isKnownMain = SHOP_CATEGORIES.some((c) => c.name === parsedCat.main);
+                          const selectedMain = isKnownMain ? parsedCat.main : '';
+                          const subOptions = getSubCategoryOptions(selectedMain);
+                          return (
+                            <>
+                              <div className="form-group">
+                                <label>1. Category *</label>
+                                <select
+                                  className="select"
+                                  required
+                                  value={selectedMain}
+                                  onChange={(e) => {
+                                    const nextMain = e.target.value;
+                                    setField('category', nextMain);
+                                  }}
+                                >
+                                  <option value="">-- Select Category --</option>
+                                  {SHOP_CATEGORIES.map((c) => (
+                                    <option key={c.name} value={c.name}>{c.name}</option>
+                                  ))}
+                                </select>
+                                {!isKnownMain && form.category && (
+                                  <span className="muted" style={{ fontSize: '0.74rem' }}>
+                                    Current: {form.category}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="form-group">
+                                <label>2. Sub-Category {subOptions.length > 0 ? '' : '(none)'}</label>
+                                <select
+                                  className="select"
+                                  disabled={!selectedMain || subOptions.length === 0}
+                                  value={subOptions.includes(parsedCat.subPath) ? parsedCat.subPath : ''}
+                                  onChange={(e) => {
+                                    const nextSub = e.target.value;
+                                    const combined = formatProductCategory(selectedMain, nextSub);
+                                    if (editingProd) {
+                                      setEditingProd((prev) => ({
+                                        ...prev,
+                                        category: combined,
+                                        pet_type: selectedMain === 'Pet Food'
+                                          ? (nextSub.startsWith('Dog Food') ? 'Dog' : nextSub.startsWith('Cat Food') ? 'Cat' : nextSub.startsWith('Exotic Food') ? 'Exotic' : prev.pet_type)
+                                          : prev.pet_type,
+                                      }));
+                                    } else {
+                                      setNewProd((prev) => ({
+                                        ...prev,
+                                        category: combined,
+                                        pet_type: selectedMain === 'Pet Food'
+                                          ? (nextSub.startsWith('Dog Food') ? 'Dog' : nextSub.startsWith('Cat Food') ? 'Cat' : nextSub.startsWith('Exotic Food') ? 'Exotic' : prev.pet_type)
+                                          : prev.pet_type,
+                                      }));
+                                    }
+                                  }}
+                                >
+                                  <option value="">
+                                    {!selectedMain
+                                      ? '-- Select Category first --'
+                                      : subOptions.length === 0
+                                        ? 'No sub-categories'
+                                        : '-- Select Sub-Category --'}
+                                  </option>
+                                  {subOptions.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </>
+                          );
+                        })()}
                         <div className="form-group">
                           <label>pet_type</label>
                           <input className="input" list="pet-type-options" value={form.pet_type} onChange={(e) => setField('pet_type', e.target.value)} placeholder="e.g. Dog, Cat, All Pets" />

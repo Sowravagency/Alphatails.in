@@ -4,72 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Search, ShoppingBag, PawPrint } from 'lucide-react';
 import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
-
-// AlphaTails Shop Category & Sub-Category Hierarchy
-const SHOP_CATEGORIES = [
-  {
-    name: 'Pet Food',
-    subCategories: [
-      { name: 'Dog Food', children: ['Dry Food', 'Wet Food', 'Treats', 'Vet Diet'] },
-      { name: 'Cat Food', children: ['Dry Food', 'Wet Food', 'Treats', 'Vet Diet'] },
-      { name: 'Exotic Food', children: ['Birds', 'Fish', 'Tortoise'] },
-    ],
-  },
-  {
-    name: 'Accessories',
-    subCategories: [
-      { name: 'Collars' },
-      { name: 'Leashes' },
-      { name: 'Ropes' },
-      { name: 'Chains' },
-      { name: 'E-Collars' },
-      { name: 'Muzzle/Mouth Guard' },
-      { name: 'Bells/Name Tags' },
-      { name: 'Dog Shoes & Socks' },
-      { name: 'Training & Outdoor' },
-      { name: 'Bowls' },
-    ],
-  },
-  {
-    name: 'Cosmetics',
-    subCategories: [
-      { name: 'Diapers' },
-      { name: 'Wet Wipes' },
-      { name: 'Training Pads' },
-      { name: 'Powder' },
-      { name: 'Dog Shampoos' },
-      { name: 'Cat Shampoos' },
-      { name: 'Oral Care' },
-      { name: 'Pet Perfumes' },
-    ],
-  },
-  {
-    name: 'Rawhide Bones & Biscuits',
-    subCategories: [
-      { name: 'Chew Bones' },
-      { name: 'Munchies' },
-      { name: 'Biscuits' },
-      { name: 'Rawhide Treats' },
-    ],
-  },
-  {
-    name: 'Toys',
-    subCategories: [
-      { name: 'Cat Toys' },
-      { name: 'Dog Toys' },
-    ],
-  },
-  {
-    name: 'Cat Accessories',
-    subCategories: [
-      { name: 'Cat Litter' },
-      { name: 'Cat Leash & Collars' },
-      { name: 'Cat Litter Accessories' },
-    ],
-  },
-  { name: 'Bedding', subCategories: [] },
-  { name: 'Cages & Carriers', subCategories: [] },
-];
+import { SHOP_CATEGORIES, parseProductCategory } from '../../../shared/shopCategories.js';
 
 function norm(val) {
   return String(val || '').toLowerCase().trim();
@@ -94,10 +29,16 @@ function getKeywords(label) {
 }
 
 function matchesCategory(product, categoryName) {
-  const cat = norm(product.category);
+  const parsed = parseProductCategory(product.category);
+  const cat = norm(parsed.main || product.category);
   const pet = norm(product.pet_type);
   const text = norm(`${product.name} ${product.description} ${product.category} ${product.badge}`);
   const target = norm(categoryName);
+
+  if (cat === target) return true;
+  if (parsed.main && SHOP_CATEGORIES.some((c) => norm(c.name) === cat)) {
+    return false;
+  }
 
   if (target === 'pet food') {
     return (
@@ -130,6 +71,8 @@ function matchesCategory(product, categoryName) {
 
 function matchesSubCategory(product, categoryName, subName) {
   if (subName === 'All') return true;
+  const parsed = parseProductCategory(product.category);
+  if (parsed.sub) return norm(parsed.sub) === norm(subName);
   const cat = norm(product.category);
   const pet = norm(product.pet_type);
   const text = norm(`${product.name} ${product.description} ${product.category}`);
@@ -150,6 +93,8 @@ function matchesSubCategory(product, categoryName, subName) {
 
 function matchesChildFilter(product, childName) {
   if (childName === 'All') return true;
+  const parsed = parseProductCategory(product.category);
+  if (parsed.child) return norm(parsed.child) === norm(childName);
   const text = norm(`${product.name} ${product.description} ${product.category} ${product.pet_type}`);
   const c = norm(childName);
   if (c === 'dry food') return text.includes('dry') || text.includes('kibble');
@@ -379,7 +324,7 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
 
                   <div className="shop-card-body">
                     <div className="shop-card-meta">
-                      <span>{product.category}</span>
+                      <span>{parseProductCategory(product.category).main || product.category}</span>
                       <span className="shop-card-stock">
                         {product.stock > 0 ? `${product.stock} left` : 'Sold out'}
                       </span>

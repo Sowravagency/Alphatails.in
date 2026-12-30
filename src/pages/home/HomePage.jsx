@@ -256,7 +256,7 @@ export default function HomePage({ data, onAddToCart }) {
           </div>
         </div>
       </section>
-
+<section style="display: none;">Hidden content</section>
       {/* 3. Core Services "Under One Roof" */}
       <section className="section section-tint">
         <div className="container">

@@ -2,7 +2,7 @@ import "./home.css";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  UserRoundStethoscope, ShieldPlus, Scissors, Ear, Sparkles, Sun, Heart,
+  UserRoundStethoscope, IconRazorElectric, Scissors, Ear, Sparkles, Sun, Heart,
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';
@@ -11,7 +11,7 @@ import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPr
 
 const QUICK_TILES = [
   { label: 'Consultation', badge: '₹499', badgeTone: 'deal', icon:UserRoundStethoscope, to: '/consultation?category=consultation' },
-  { label: 'Medicated Bath', badge: '₹699+', badgeTone: 'deal', icon: ShieldPlus, to: '/appointment?category=bathing' },
+  { label: 'Grooming & Spa', badge: '₹699+', badgeTone: 'deal', icon: IconRazorElectric, to: '/appointment?category=bathing' },
   { label: 'Nail Cutting', badge: '₹300', badgeTone: 'price', icon: Scissors, to: '/appointment?category=nails-sanitary' },
   { label: 'Ear Cleaning', badge: '₹200', badgeTone: 'price', icon: Ear, to: '/appointment?category=nails-sanitary' },
   { label: 'Sanitary Cut', badge: '₹300', badgeTone: 'price', icon: Sparkles, to: '/appointment?category=nails-sanitary' },

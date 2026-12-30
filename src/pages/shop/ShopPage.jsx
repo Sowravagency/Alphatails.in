@@ -9,6 +9,7 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedSubCategory, setSelectedSubCategory] = useState('All');
   const highlightedProductId = searchParams.get('product') || '';
 
   useEffect(() => {
@@ -17,22 +18,49 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
   }, [searchParams]);
 
   const categories = useMemo(() => {
-    const set = new Set((products || []).map((p) => p.category));
+    const set = new Set(['Pet Food', ...(products || []).map((p) => p.category).filter(Boolean)]);
     return ['All', ...set];
   }, [products]);
+
+  const PET_FOOD_SUBS = ['All', 'Dog Food', 'Cat Food'];
+
+  function isPetFoodProduct(p) {
+    const cat = String(p.category || '').toLowerCase();
+    const text = `${p.name || ''} ${p.description || ''}`.toLowerCase();
+    return cat === 'pet food' || cat === 'nutrition' || text.includes('kibble') || text.includes('dog food') || text.includes('cat food');
+  }
+
+  function matchesPetFoodSub(p, sub) {
+    if (sub === 'All') return true;
+    const pet = String(p.pet_type || '').toLowerCase();
+    const cat = String(p.category || '').toLowerCase();
+    const text = `${p.name || ''} ${p.description || ''}`.toLowerCase();
+    if (sub === 'Dog Food') {
+      return pet.includes('dog') || pet.includes('all') || cat.includes('dog') || text.includes('dog');
+    }
+    if (sub === 'Cat Food') {
+      return pet.includes('cat') || pet.includes('all') || cat.includes('cat') || text.includes('cat');
+    }
+    return true;
+  }
 
   const filtered = useMemo(() => {
     return (products || []).filter((p) => {
       if (highlightedProductId && !search.trim() && selectedCategory === 'All') {
         return p.id === highlightedProductId;
       }
-      const matchesCat = selectedCategory === 'All' || p.category === selectedCategory;
+      const matchesCat =
+        selectedCategory === 'All'
+          ? true
+          : selectedCategory === 'Pet Food'
+            ? isPetFoodProduct(p) && matchesPetFoodSub(p, selectedSubCategory)
+            : p.category === selectedCategory;
       const q = search.trim().toLowerCase();
       const matchesSearch =
         !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
-  }, [products, selectedCategory, search, highlightedProductId]);
+  }, [products, selectedCategory, selectedSubCategory, search, highlightedProductId]);
 
   return (
     <div>
@@ -51,7 +79,10 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
                   key={cat}
                   type="button"
                   className={`tab-btn ${selectedCategory === cat ? 'active' : ''}`}
-                  onClick={() => setSelectedCategory(cat)}
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    setSelectedSubCategory('All');
+                  }}
                 >
                   {cat}
                 </button>
@@ -72,6 +103,21 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
               />
             </div>
           </div>
+
+          {selectedCategory === 'Pet Food' && (
+            <div className="size-pills" style={{ marginTop: 14 }}>
+              {PET_FOOD_SUBS.map((sub) => (
+                <button
+                  key={sub}
+                  type="button"
+                  className={`pill-btn ${selectedSubCategory === sub ? 'active' : ''}`}
+                  onClick={() => setSelectedSubCategory(sub)}
+                >
+                  {sub === 'All' ? 'All Pet Food' : sub}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

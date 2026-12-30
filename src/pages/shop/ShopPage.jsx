@@ -42,7 +42,7 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
       return pet.includes('cat') || pet.includes('all') || cat.includes('cat') || text.includes('cat');
     }
     if (sub === 'Exotic Food') {
-      return pet.includes('Exotic') || pet.includes('all') || Exotic.includes('cat') || text.includes('Exotic');
+      return pet.includes('Exotic') || pet.includes('all') || cat.includes('cat') || text.includes('Exotic');
     }
     return true;
   }

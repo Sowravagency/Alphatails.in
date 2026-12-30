@@ -203,118 +203,150 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
     });
   }, [products, selectedCategory, selectedSubCategory, selectedChild, search, highlightedProductId]);
 
-  return (
-    <div>
-      <section className="section section-tint">
-        <div className="container">
-          <div className="section-header" style={{ marginBottom: 22 }}>
-            <span className="eyebrow">AlphaTails Shop</span>
-            <h2>Pet Essentials, Nutrition & Grooming Care</h2>
-            <p>Live studio inventory. Order online for delivery or in-store pickup.</p>
-          </div>
+  const hasActiveFilter = selectedCategory !== 'All' || search.trim() !== '' || Boolean(highlightedProductId);
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between' }}>
-            <div className="tabs" style={{ marginBottom: 0 }}>
-              <button
-                type="button"
-                className={`tab-btn ${selectedCategory === 'All' ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedCategory('All');
-                  setSelectedSubCategory('All');
-                  setSelectedChild('All');
-                }}
-              >
-                All
-              </button>
-              {SHOP_CATEGORIES.map((cat) => (
-                <button
-                  key={cat.name}
-                  type="button"
-                  className={`tab-btn ${selectedCategory === cat.name ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedCategory(cat.name);
-                    setSelectedSubCategory('All');
-                    setSelectedChild('All');
-                  }}
-                >
-                  {cat.name}
-                </button>
-              ))}
+  function resetFilters() {
+    setSelectedCategory('All');
+    setSelectedSubCategory('All');
+    setSelectedChild('All');
+    setSearch('');
+  }
+
+  return (
+    <div className="shop-page">
+      <section className="shop-hero">
+        <div className="container">
+          <div className="shop-hero-top">
+            <div>
+              <span className="eyebrow">AlphaTails Shop</span>
+              <h2 className="shop-hero-title">Pet Essentials, Nutrition & Care</h2>
+              <p className="shop-hero-sub">Simple browsing, live inventory, fast doorstep delivery or pickup.</p>
             </div>
 
-            <div style={{ position: 'relative', minWidth: 260 }}>
-              <Search
-                size={17}
-                style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }}
-              />
+            <div className="shop-search-wrap">
+              <Search size={17} className="shop-search-icon" />
               <input
-                className="input"
-                style={{ paddingLeft: 38 }}
-                placeholder="Search products..."
+                className="shop-search-input"
+                placeholder="Search food, toys, shampoo..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
           </div>
 
-          {activeCategoryObj && activeCategoryObj.subCategories.length > 0 && (
-            <div className="size-pills" style={{ marginTop: 14 }}>
+          <div className="shop-cat-bar" role="tablist" aria-label="Shop categories">
+            <button
+              type="button"
+              className={`shop-cat-chip ${selectedCategory === 'All' ? 'active' : ''}`}
+              onClick={() => {
+                setSelectedCategory('All');
+                setSelectedSubCategory('All');
+                setSelectedChild('All');
+              }}
+            >
+              All
+            </button>
+            {SHOP_CATEGORIES.map((cat) => (
               <button
+                key={cat.name}
                 type="button"
-                className={`pill-btn ${selectedSubCategory === 'All' ? 'active' : ''}`}
+                className={`shop-cat-chip ${selectedCategory === cat.name ? 'active' : ''}`}
                 onClick={() => {
+                  setSelectedCategory(cat.name);
                   setSelectedSubCategory('All');
                   setSelectedChild('All');
                 }}
               >
-                All {activeCategoryObj.name}
+                {cat.name}
               </button>
-              {activeCategoryObj.subCategories.map((sub) => (
+            ))}
+          </div>
+
+          {activeCategoryObj && activeCategoryObj.subCategories.length > 0 && (
+            <div className="shop-sub-panel">
+              <div className="shop-sub-row">
+                <span className="shop-sub-label">Sub-category</span>
                 <button
-                  key={sub.name}
                   type="button"
-                  className={`pill-btn ${selectedSubCategory === sub.name ? 'active' : ''}`}
+                  className={`shop-sub-pill ${selectedSubCategory === 'All' ? 'active' : ''}`}
                   onClick={() => {
-                    setSelectedSubCategory(sub.name);
+                    setSelectedSubCategory('All');
                     setSelectedChild('All');
                   }}
                 >
-                  {sub.name}
+                  All {activeCategoryObj.name}
                 </button>
-              ))}
-            </div>
-          )}
+                {activeCategoryObj.subCategories.map((sub) => (
+                  <button
+                    key={sub.name}
+                    type="button"
+                    className={`shop-sub-pill ${selectedSubCategory === sub.name ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedSubCategory(sub.name);
+                      setSelectedChild('All');
+                    }}
+                  >
+                    {sub.name}
+                  </button>
+                ))}
+              </div>
 
-          {activeSubObj?.children && activeSubObj.children.length > 0 && (
-            <div className="size-pills" style={{ marginTop: 10 }}>
-              <button
-                type="button"
-                className={`pill-btn ${selectedChild === 'All' ? 'active' : ''}`}
-                onClick={() => setSelectedChild('All')}
-              >
-                All {activeSubObj.name}
-              </button>
-              {activeSubObj.children.map((child) => (
-                <button
-                  key={child}
-                  type="button"
-                  className={`pill-btn ${selectedChild === child ? 'active' : ''}`}
-                  onClick={() => setSelectedChild(child)}
-                >
-                  {child}
-                </button>
-              ))}
+              {activeSubObj?.children && activeSubObj.children.length > 0 && (
+                <div className="shop-sub-row level-3">
+                  <span className="shop-sub-label">Type</span>
+                  <button
+                    type="button"
+                    className={`shop-sub-pill ${selectedChild === 'All' ? 'active' : ''}`}
+                    onClick={() => setSelectedChild('All')}
+                  >
+                    All {activeSubObj.name}
+                  </button>
+                  {activeSubObj.children.map((child) => (
+                    <button
+                      key={child}
+                      type="button"
+                      className={`shop-sub-pill ${selectedChild === child ? 'active' : ''}`}
+                      onClick={() => setSelectedChild(child)}
+                    >
+                      {child}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
       </section>
 
-      <section className="section">
+      <section className="shop-results">
         <div className="container">
+          <div className="shop-meta-row">
+            <span>
+              Showing <strong>{filtered.length}</strong> product{filtered.length === 1 ? '' : 's'}
+              {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
+              {selectedSubCategory !== 'All' ? ` › ${selectedSubCategory}` : ''}
+              {selectedChild !== 'All' ? ` › ${selectedChild}` : ''}
+            </span>
+            {hasActiveFilter && (
+              <button type="button" className="shop-reset-btn" onClick={resetFilters}>
+                Clear filters
+              </button>
+            )}
+          </div>
+
           {filtered.length === 0 ? (
-            <p className="muted">No products match your search.</p>
+            <div className="shop-empty">
+              <PawPrint size={34} color="#00796B" opacity={0.5} style={{ marginBottom: 10 }} />
+              <h3 style={{ color: '#123b36', marginBottom: 4 }}>No products found here yet</h3>
+              <p style={{ margin: '0 0 14px', fontSize: '0.9rem' }}>Try another category or clear your search.</p>
+              {hasActiveFilter && (
+                <button type="button" className="shop-add-btn" onClick={resetFilters}>
+                  View All Products
+                </button>
+              )}
+            </div>
           ) : (
-            <div className="grid-3">
+            <div className="shop-grid">
               {filtered.map((product) => {
                 const img = product.image_url || product.image;
                 const offerMatch = getActiveOfferForProduct(product, offers);
@@ -328,56 +360,56 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
                   ? { ...product, price: offerMatch.finalPrice, originalPrice: product.price }
                   : product;
                 return (
-                <div key={product.id} className="card">
-                  <div className="product-image-wrap">
+                <article key={product.id} className="shop-card">
+                  <div className="shop-card-media">
                     {img ? (
-                      <img src={img} alt={product.name} className="product-image" />
+                      <img src={img} alt={product.name} />
                     ) : (
-                      <PawPrint size={34} color="#00796B" opacity={0.45} />
+                      <PawPrint size={36} color="#00796B" opacity={0.4} />
+                    )}
+                    {offerMatch ? (
+                      <span className="shop-card-badge offer">{getOfferLabel(offerMatch.offer) || 'Offer'}</span>
+                    ) : product.badge ? (
+                      <span className="shop-card-badge">{product.badge}</span>
+                    ) : null}
+                    {product.stock <= 0 && (
+                      <div className="shop-card-stock-out">Out of Stock</div>
                     )}
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="badge badge-teal">{product.category}</span>
-                      {offerMatch ? (
-                        <span className="badge badge-pending">{getOfferLabel(offerMatch.offer) || 'Special Offer'}</span>
-                      ) : product.badge ? (
-                        <span className="badge badge-confirmed">{product.badge}</span>
-                      ) : null}
+
+                  <div className="shop-card-body">
+                    <div className="shop-card-meta">
+                      <span>{product.category}</span>
+                      <span className="shop-card-stock">
+                        {product.stock > 0 ? `${product.stock} left` : 'Sold out'}
+                      </span>
                     </div>
-                    <span className="muted" style={{ fontSize: '0.8rem' }}>
-                      {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
-                    </span>
+                    <h3 className="shop-card-title">{product.name}</h3>
+                    {(product.brand || product.pet_type || product.weight) && (
+                      <div className="shop-card-info">
+                        {[product.brand, product.pet_type, product.weight].filter(Boolean).join(' • ')}
+                      </div>
+                    )}
+                    <p className="shop-card-desc">{product.description}</p>
+                    <div className="shop-card-footer">
+                      <div className="shop-price-group">
+                        <span className="shop-price">{formatINR(displayPrice)}</span>
+                        {strikePrice > displayPrice && (
+                          <span className="shop-mrp">{formatINR(strikePrice)}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="shop-add-btn"
+                        disabled={product.stock <= 0}
+                        onClick={() => onAddToCart(cartProduct)}
+                      >
+                        <ShoppingBag size={14} />
+                        {product.stock > 0 ? 'Add' : 'Sold'}
+                      </button>
+                    </div>
                   </div>
-                  <h3>{product.name}</h3>
-                  {(product.brand || product.pet_type || product.weight) && (
-                    <div className="muted" style={{ fontSize: '0.8rem', marginBottom: 6 }}>
-                      {[product.brand, product.pet_type, product.weight].filter(Boolean).join(' • ')}
-                    </div>
-                  )}
-                  <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 16, flex: 1 }}>
-                    {product.description}
-                  </p>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                    <div>
-                      <span className="price-tag">{formatINR(displayPrice)}</span>
-                      {strikePrice > displayPrice && (
-                        <span className="muted" style={{ fontSize: '0.82rem', textDecoration: 'line-through', marginLeft: 8 }}>
-                          {formatINR(strikePrice)}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={product.stock <= 0}
-                      onClick={() => onAddToCart(cartProduct)}
-                    >
-                      <ShoppingBag size={15} />
-                      {product.stock > 0 ? 'Add to Cart' : 'Sold Out'}
-                    </button>
-                  </div>
-                </div>
+                </article>
                 );
               })}
             </div>

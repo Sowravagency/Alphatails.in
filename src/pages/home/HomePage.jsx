@@ -2,7 +2,7 @@ import "./home.css";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Droplets, ShieldPlus, Scissors, Ear, Sparkles, Sun, Heart,
+  Doctor, ShieldPlus, Scissors, Ear, Sparkles, Sun, Heart,
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';

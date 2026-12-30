@@ -1,7 +1,7 @@
 import "./shop.css";
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, ShoppingBag, PawPrint, ChevronDown, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
+import { Search, ShoppingBag, PawPrint } from 'lucide-react';
 import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
 
@@ -168,7 +168,6 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedSubCategory, setSelectedSubCategory] = useState('All');
   const [selectedChild, setSelectedChild] = useState('All');
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const highlightedProductId = searchParams.get('product') || '';
 
   useEffect(() => {
@@ -234,239 +233,187 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
               />
             </div>
           </div>
-        </div>
-      </section>
 
-      <section className="shop-main">
-        <div className="container">
-          <button
-            type="button"
-            className="shop-mobile-filter-btn"
-            onClick={() => setMobileFiltersOpen((v) => !v)}
-          >
-            {mobileFiltersOpen ? <X size={16} /> : <SlidersHorizontal size={16} />}
-            <span>{mobileFiltersOpen ? 'Hide Categories' : 'Browse Categories'}</span>
-          </button>
+          <div className="shop-cat-bar" role="tablist" aria-label="Shop categories">
+            <button
+              type="button"
+              className={`shop-cat-chip ${selectedCategory === 'All' ? 'active' : ''}`}
+              onClick={() => {
+                setSelectedCategory('All');
+                setSelectedSubCategory('All');
+                setSelectedChild('All');
+              }}
+            >
+              All
+            </button>
+            {SHOP_CATEGORIES.map((cat) => (
+              <button
+                key={cat.name}
+                type="button"
+                className={`shop-cat-chip ${selectedCategory === cat.name ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedCategory(cat.name);
+                  setSelectedSubCategory('All');
+                  setSelectedChild('All');
+                }}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
 
-          <div className="shop-layout">
-            {/* Left Category Sidebar */}
-            <aside className={`shop-sidebar ${mobileFiltersOpen ? 'open' : ''}`} aria-label="Shop categories">
-              <div className="shop-sidebar-head">
-                <strong>Categories</strong>
-                {hasActiveFilter && (
-                  <button type="button" className="shop-reset-btn" onClick={resetFilters}>
-                    Reset
-                  </button>
-                )}
-              </div>
-
-              <div className="shop-sidebar-list">
+          {activeCategoryObj && activeCategoryObj.subCategories.length > 0 && (
+            <div className="shop-sub-panel">
+              <div className="shop-sub-row">
+                <span className="shop-sub-label">Sub-category</span>
                 <button
                   type="button"
-                  className={`shop-side-cat-btn ${selectedCategory === 'All' ? 'active' : ''}`}
+                  className={`shop-sub-pill ${selectedSubCategory === 'All' ? 'active' : ''}`}
                   onClick={() => {
-                    setSelectedCategory('All');
                     setSelectedSubCategory('All');
                     setSelectedChild('All');
-                    setMobileFiltersOpen(false);
                   }}
                 >
-                  <span>All Products</span>
+                  All {activeCategoryObj.name}
                 </button>
-
-                {SHOP_CATEGORIES.map((cat) => {
-                  const isActiveCat = selectedCategory === cat.name;
-                  const hasSubs = cat.subCategories.length > 0;
-                  return (
-                    <div key={cat.name}>
-                      <button
-                        type="button"
-                        className={`shop-side-cat-btn ${isActiveCat ? 'active' : ''}`}
-                        onClick={() => {
-                          if (isActiveCat && hasSubs) {
-                            setSelectedCategory('All');
-                            setSelectedSubCategory('All');
-                            setSelectedChild('All');
-                          } else {
-                            setSelectedCategory(cat.name);
-                            setSelectedSubCategory('All');
-                            setSelectedChild('All');
-                            if (!hasSubs) setMobileFiltersOpen(false);
-                          }
-                        }}
-                      >
-                        <span>{cat.name}</span>
-                        {hasSubs && (isActiveCat ? <ChevronDown size={15} /> : <ChevronRight size={15} />)}
-                      </button>
-
-                      {isActiveCat && hasSubs && (
-                        <div className="shop-side-sublist">
-                          <button
-                            type="button"
-                            className={`shop-side-sub-btn ${selectedSubCategory === 'All' ? 'active' : ''}`}
-                            onClick={() => {
-                              setSelectedSubCategory('All');
-                              setSelectedChild('All');
-                              setMobileFiltersOpen(false);
-                            }}
-                          >
-                            All {cat.name}
-                          </button>
-
-                          {cat.subCategories.map((sub) => {
-                            const isActiveSub = selectedSubCategory === sub.name;
-                            const hasChildren = Array.isArray(sub.children) && sub.children.length > 0;
-                            return (
-                              <div key={sub.name}>
-                                <button
-                                  type="button"
-                                  className={`shop-side-sub-btn ${isActiveSub ? 'active' : ''}`}
-                                  onClick={() => {
-                                    setSelectedSubCategory(sub.name);
-                                    setSelectedChild('All');
-                                    if (!hasChildren) setMobileFiltersOpen(false);
-                                  }}
-                                >
-                                  <span>{sub.name}</span>
-                                  {hasChildren && (isActiveSub ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
-                                </button>
-
-                                {isActiveSub && hasChildren && (
-                                  <div className="shop-side-childlist">
-                                    <button
-                                      type="button"
-                                      className={`shop-side-child-btn ${selectedChild === 'All' ? 'active' : ''}`}
-                                      onClick={() => {
-                                        setSelectedChild('All');
-                                        setMobileFiltersOpen(false);
-                                      }}
-                                    >
-                                      All
-                                    </button>
-                                    {sub.children.map((child) => (
-                                      <button
-                                        key={child}
-                                        type="button"
-                                        className={`shop-side-child-btn ${selectedChild === child ? 'active' : ''}`}
-                                        onClick={() => {
-                                          setSelectedChild(child);
-                                          setMobileFiltersOpen(false);
-                                        }}
-                                      >
-                                        {child}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </aside>
-
-            {/* Right Product Area */}
-            <div>
-              <div className="shop-meta-row">
-                <span>
-                  Showing <strong>{filtered.length}</strong> product{filtered.length === 1 ? '' : 's'}
-                  {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
-                  {selectedSubCategory !== 'All' ? ` › ${selectedSubCategory}` : ''}
-                  {selectedChild !== 'All' ? ` › ${selectedChild}` : ''}
-                </span>
-                {hasActiveFilter && (
-                  <button type="button" className="shop-reset-btn" onClick={resetFilters}>
-                    Clear filters
+                {activeCategoryObj.subCategories.map((sub) => (
+                  <button
+                    key={sub.name}
+                    type="button"
+                    className={`shop-sub-pill ${selectedSubCategory === sub.name ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedSubCategory(sub.name);
+                      setSelectedChild('All');
+                    }}
+                  >
+                    {sub.name}
                   </button>
-                )}
+                ))}
               </div>
 
-              {filtered.length === 0 ? (
-                <div className="shop-empty">
-                  <PawPrint size={34} color="#00796B" opacity={0.5} style={{ marginBottom: 10 }} />
-                  <h3 style={{ color: '#123b36', marginBottom: 4 }}>No products found here yet</h3>
-                  <p style={{ margin: '0 0 14px', fontSize: '0.9rem' }}>Try another category or clear your search.</p>
-                  {hasActiveFilter && (
-                    <button type="button" className="shop-add-btn" onClick={resetFilters}>
-                      View All Products
+              {activeSubObj?.children && activeSubObj.children.length > 0 && (
+                <div className="shop-sub-row level-3">
+                  <span className="shop-sub-label">Type</span>
+                  <button
+                    type="button"
+                    className={`shop-sub-pill ${selectedChild === 'All' ? 'active' : ''}`}
+                    onClick={() => setSelectedChild('All')}
+                  >
+                    All {activeSubObj.name}
+                  </button>
+                  {activeSubObj.children.map((child) => (
+                    <button
+                      key={child}
+                      type="button"
+                      className={`shop-sub-pill ${selectedChild === child ? 'active' : ''}`}
+                      onClick={() => setSelectedChild(child)}
+                    >
+                      {child}
                     </button>
-                  )}
-                </div>
-              ) : (
-                <div className="shop-grid">
-                  {filtered.map((product) => {
-                    const img = product.image_url || product.image;
-                    const offerMatch = getActiveOfferForProduct(product, offers);
-                    const displayPrice = offerMatch ? offerMatch.finalPrice : product.price;
-                    const strikePrice = offerMatch
-                      ? product.price
-                      : Number(product.mrp) > Number(product.price)
-                        ? product.mrp
-                        : 0;
-                    const cartProduct = offerMatch
-                      ? { ...product, price: offerMatch.finalPrice, originalPrice: product.price }
-                      : product;
-                    return (
-                      <article key={product.id} className="shop-card">
-                        <div className="shop-card-media">
-                          {img ? (
-                            <img src={img} alt={product.name} />
-                          ) : (
-                            <PawPrint size={36} color="#00796B" opacity={0.4} />
-                          )}
-                          {offerMatch ? (
-                            <span className="shop-card-badge offer">{getOfferLabel(offerMatch.offer) || 'Offer'}</span>
-                          ) : product.badge ? (
-                            <span className="shop-card-badge">{product.badge}</span>
-                          ) : null}
-                          {product.stock <= 0 && (
-                            <div className="shop-card-stock-out">Out of Stock</div>
-                          )}
-                        </div>
-
-                        <div className="shop-card-body">
-                          <div className="shop-card-meta">
-                            <span>{product.category}</span>
-                            <span className="shop-card-stock">
-                              {product.stock > 0 ? `${product.stock} left` : 'Sold out'}
-                            </span>
-                          </div>
-                          <h3 className="shop-card-title">{product.name}</h3>
-                          {(product.brand || product.pet_type || product.weight) && (
-                            <div className="shop-card-info">
-                              {[product.brand, product.pet_type, product.weight].filter(Boolean).join(' • ')}
-                            </div>
-                          )}
-                          <p className="shop-card-desc">{product.description}</p>
-                          <div className="shop-card-footer">
-                            <div className="shop-price-group">
-                              <span className="shop-price">{formatINR(displayPrice)}</span>
-                              {strikePrice > displayPrice && (
-                                <span className="shop-mrp">{formatINR(strikePrice)}</span>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              className="shop-add-btn"
-                              disabled={product.stock <= 0}
-                              onClick={() => onAddToCart(cartProduct)}
-                            >
-                              <ShoppingBag size={14} />
-                              {product.stock > 0 ? 'Add' : 'Sold'}
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
+                  ))}
                 </div>
               )}
             </div>
+          )}
+        </div>
+      </section>
+
+      <section className="shop-results">
+        <div className="container">
+          <div className="shop-meta-row">
+            <span>
+              Showing <strong>{filtered.length}</strong> product{filtered.length === 1 ? '' : 's'}
+              {selectedCategory !== 'All' ? ` in ${selectedCategory}` : ''}
+              {selectedSubCategory !== 'All' ? ` › ${selectedSubCategory}` : ''}
+              {selectedChild !== 'All' ? ` › ${selectedChild}` : ''}
+            </span>
+            {hasActiveFilter && (
+              <button type="button" className="shop-reset-btn" onClick={resetFilters}>
+                Clear filters
+              </button>
+            )}
           </div>
+
+          {filtered.length === 0 ? (
+            <div className="shop-empty">
+              <PawPrint size={34} color="#00796B" opacity={0.5} style={{ marginBottom: 10 }} />
+              <h3 style={{ color: '#123b36', marginBottom: 4 }}>No products found here yet</h3>
+              <p style={{ margin: '0 0 14px', fontSize: '0.9rem' }}>Try another category or clear your search.</p>
+              {hasActiveFilter && (
+                <button type="button" className="shop-add-btn" onClick={resetFilters}>
+                  View All Products
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="shop-grid">
+              {filtered.map((product) => {
+                const img = product.image_url || product.image;
+                const offerMatch = getActiveOfferForProduct(product, offers);
+                const displayPrice = offerMatch ? offerMatch.finalPrice : product.price;
+                const strikePrice = offerMatch
+                  ? product.price
+                  : Number(product.mrp) > Number(product.price)
+                    ? product.mrp
+                    : 0;
+                const cartProduct = offerMatch
+                  ? { ...product, price: offerMatch.finalPrice, originalPrice: product.price }
+                  : product;
+                return (
+                <article key={product.id} className="shop-card">
+                  <div className="shop-card-media">
+                    {img ? (
+                      <img src={img} alt={product.name} />
+                    ) : (
+                      <PawPrint size={36} color="#00796B" opacity={0.4} />
+                    )}
+                    {offerMatch ? (
+                      <span className="shop-card-badge offer">{getOfferLabel(offerMatch.offer) || 'Offer'}</span>
+                    ) : product.badge ? (
+                      <span className="shop-card-badge">{product.badge}</span>
+                    ) : null}
+                    {product.stock <= 0 && (
+                      <div className="shop-card-stock-out">Out of Stock</div>
+                    )}
+                  </div>
+
+                  <div className="shop-card-body">
+                    <div className="shop-card-meta">
+                      <span>{product.category}</span>
+                      <span className="shop-card-stock">
+                        {product.stock > 0 ? `${product.stock} left` : 'Sold out'}
+                      </span>
+                    </div>
+                    <h3 className="shop-card-title">{product.name}</h3>
+                    {(product.brand || product.pet_type || product.weight) && (
+                      <div className="shop-card-info">
+                        {[product.brand, product.pet_type, product.weight].filter(Boolean).join(' • ')}
+                      </div>
+                    )}
+                    <p className="shop-card-desc">{product.description}</p>
+                    <div className="shop-card-footer">
+                      <div className="shop-price-group">
+                        <span className="shop-price">{formatINR(displayPrice)}</span>
+                        {strikePrice > displayPrice && (
+                          <span className="shop-mrp">{formatINR(strikePrice)}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="shop-add-btn"
+                        disabled={product.stock <= 0}
+                        onClick={() => onAddToCart(cartProduct)}
+                      >
+                        <ShoppingBag size={14} />
+                        {product.stock > 0 ? 'Add' : 'Sold'}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
     </div>

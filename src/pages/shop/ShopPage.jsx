@@ -5,11 +5,169 @@ import { Search, ShoppingBag, PawPrint } from 'lucide-react';
 import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
 
+// AlphaTails Shop Category & Sub-Category Hierarchy
+const SHOP_CATEGORIES = [
+  {
+    name: 'Pet Food',
+    subCategories: [
+      { name: 'Dog Food', children: ['Dry Food', 'Wet Food', 'Treats', 'Vet Diet'] },
+      { name: 'Cat Food', children: ['Dry Food', 'Wet Food', 'Treats', 'Vet Diet'] },
+      { name: 'Exotic Food', children: ['Birds', 'Fish', 'Tortoise'] },
+    ],
+  },
+  {
+    name: 'Accessories',
+    subCategories: [
+      { name: 'Collars' },
+      { name: 'Leashes' },
+      { name: 'Ropes' },
+      { name: 'Chains' },
+      { name: 'E-Collars' },
+      { name: 'Muzzle/Mouth Guard' },
+      { name: 'Bells/Name Tags' },
+      { name: 'Dog Shoes & Socks' },
+      { name: 'Training & Outdoor' },
+      { name: 'Bowls' },
+    ],
+  },
+  {
+    name: 'Cosmetics',
+    subCategories: [
+      { name: 'Diapers' },
+      { name: 'Wet Wipes' },
+      { name: 'Training Pads' },
+      { name: 'Powder' },
+      { name: 'Dog Shampoos' },
+      { name: 'Cat Shampoos' },
+      { name: 'Oral Care' },
+      { name: 'Pet Perfumes' },
+    ],
+  },
+  {
+    name: 'Rawhide Bones & Biscuits',
+    subCategories: [
+      { name: 'Chew Bones' },
+      { name: 'Munchies' },
+      { name: 'Biscuits' },
+      { name: 'Rawhide Treats' },
+    ],
+  },
+  {
+    name: 'Toys',
+    subCategories: [
+      { name: 'Cat Toys' },
+      { name: 'Dog Toys' },
+    ],
+  },
+  {
+    name: 'Cat Accessories',
+    subCategories: [
+      { name: 'Cat Litter' },
+      { name: 'Cat Leash & Collars' },
+      { name: 'Cat Litter Accessories' },
+    ],
+  },
+  { name: 'Bedding', subCategories: [] },
+  { name: 'Cages & Carriers', subCategories: [] },
+];
+
+function norm(val) {
+  return String(val || '').toLowerCase().trim();
+}
+
+function getKeywords(label) {
+  const s = norm(label);
+  const map = {
+    'muzzle/mouth guard': ['muzzle', 'mouth guard'],
+    'bells/name tags': ['bell', 'name tag'],
+    'dog shoes & socks': ['shoe', 'sock', 'boot'],
+    'training & outdoor': ['training', 'outdoor', 'harness'],
+    'dog shampoos': ['shampoo'],
+    'cat shampoos': ['shampoo'],
+    'rawhide bones & biscuits': ['rawhide', 'chew bone', 'munchie', 'biscuit'],
+    'rawhide treats': ['rawhide'],
+    'cat litter accessories': ['litter scoop', 'litter box', 'litter tray', 'litter mat', 'litter accessor'],
+    'cat leash & collars': ['leash', 'collar'],
+    'cages & carriers': ['cage', 'carrier', 'crate'],
+  };
+  return map[s] || [s];
+}
+
+function matchesCategory(product, categoryName) {
+  const cat = norm(product.category);
+  const pet = norm(product.pet_type);
+  const text = norm(`${product.name} ${product.description} ${product.category} ${product.badge}`);
+  const target = norm(categoryName);
+
+  if (target === 'pet food') {
+    return (
+      cat === 'pet food' ||
+      cat === 'nutrition' ||
+      cat === 'treats' ||
+      text.includes('kibble') ||
+      text.includes('dog food') ||
+      text.includes('cat food') ||
+      text.includes('exotic food') ||
+      text.includes('dry food') ||
+      text.includes('wet food') ||
+      text.includes('vet diet')
+    );
+  }
+  if (target === 'accessories') {
+    return cat === 'accessories' || cat === 'grooming tools';
+  }
+  if (target === 'cosmetics') {
+    return cat === 'cosmetics' || cat === 'bath & care';
+  }
+  if (target === 'rawhide bones & biscuits') {
+    return cat.includes('rawhide') || cat.includes('biscuit') || getKeywords(target).some((kw) => text.includes(kw));
+  }
+  if (target === 'cat accessories') {
+    return cat === 'cat accessories' || (pet.includes('cat') && (cat.includes('accessor') || text.includes('litter')));
+  }
+  return cat === target || text.includes(target);
+}
+
+function matchesSubCategory(product, categoryName, subName) {
+  if (subName === 'All') return true;
+  const cat = norm(product.category);
+  const pet = norm(product.pet_type);
+  const text = norm(`${product.name} ${product.description} ${product.category}`);
+  const sub = norm(subName);
+
+  if (norm(categoryName) === 'pet food') {
+    if (sub === 'dog food') return pet.includes('dog') || pet.includes('all') || cat.includes('dog') || text.includes('dog');
+    if (sub === 'cat food') return pet.includes('cat') || pet.includes('all') || cat.includes('cat') || text.includes('cat');
+    if (sub === 'exotic food') return pet.includes('exotic') || pet.includes('bird') || pet.includes('fish') || pet.includes('tortoise') || text.includes('exotic') || text.includes('bird') || text.includes('fish') || text.includes('tortoise');
+  }
+  if (sub === 'dog shampoos') return (pet.includes('dog') || pet.includes('all') || text.includes('dog')) && text.includes('shampoo');
+  if (sub === 'cat shampoos') return (pet.includes('cat') || pet.includes('all') || text.includes('cat')) && text.includes('shampoo');
+  if (sub === 'dog toys') return (pet.includes('dog') || pet.includes('all') || text.includes('dog')) && (cat.includes('toy') || text.includes('toy') || text.includes('bone'));
+  if (sub === 'cat toys') return (pet.includes('cat') || pet.includes('all') || text.includes('cat')) && (cat.includes('toy') || text.includes('toy'));
+
+  return getKeywords(subName).some((kw) => text.includes(kw));
+}
+
+function matchesChildFilter(product, childName) {
+  if (childName === 'All') return true;
+  const text = norm(`${product.name} ${product.description} ${product.category} ${product.pet_type}`);
+  const c = norm(childName);
+  if (c === 'dry food') return text.includes('dry') || text.includes('kibble');
+  if (c === 'wet food') return text.includes('wet') || text.includes('gravy') || text.includes('pouch') || text.includes('can');
+  if (c === 'treats') return text.includes('treat');
+  if (c === 'vet diet') return text.includes('vet') || text.includes('prescription') || text.includes('clinical');
+  if (c === 'birds') return text.includes('bird') || text.includes('seed') || text.includes('parrot');
+  if (c === 'fish') return text.includes('fish') || text.includes('pellet') || text.includes('flake');
+  if (c === 'tortoise') return text.includes('tortoise') || text.includes('turtle');
+  return text.includes(c);
+}
+
 export default function ShopPage({ products, offers = [], onAddToCart }) {
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedSubCategory, setSelectedSubCategory] = useState('All');
+  const [selectedChild, setSelectedChild] = useState('All');
   const highlightedProductId = searchParams.get('product') || '';
 
   useEffect(() => {
@@ -17,35 +175,15 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
     if (q !== null) setSearch(q);
   }, [searchParams]);
 
-  const categories = useMemo(() => {
-    const set = new Set(['Pet Food', ...(products || []).map((p) => p.category).filter(Boolean)]);
-    return ['All', ...set];
-  }, [products]);
+  const activeCategoryObj = useMemo(
+    () => SHOP_CATEGORIES.find((c) => c.name === selectedCategory) || null,
+    [selectedCategory]
+  );
 
-  const PET_FOOD_SUBS = ['All', 'Dog Food', 'Cat Food', 'Exotic Food'];
-
-  function isPetFoodProduct(p) {
-    const cat = String(p.category || '').toLowerCase();
-    const text = `${p.name || ''} ${p.description || ''}`.toLowerCase();
-    return cat === 'pet food' || cat === 'nutrition' || text.includes('kibble') || text.includes('dog food') || text.includes('cat food') || text.includes('exotic food');
-  }
-
-  function matchesPetFoodSub(p, sub) {
-    if (sub === 'All') return true;
-    const pet = String(p.pet_type || '').toLowerCase();
-    const cat = String(p.category || '').toLowerCase();
-    const text = `${p.name || ''} ${p.description || ''}`.toLowerCase();
-    if (sub === 'Dog Food') {
-      return pet.includes('dog') || pet.includes('all') || cat.includes('dog') || text.includes('dog');
-    }
-    if (sub === 'Cat Food') {
-      return pet.includes('cat') || pet.includes('all') || cat.includes('cat') || text.includes('cat');
-    }
-    if (sub === 'Exotic Food') {
-      return pet.includes('exotic') || pet.includes('all') || cat.includes('exotic') || text.includes('exotic');
-    }
-    return true;
-  }
+  const activeSubObj = useMemo(
+    () => activeCategoryObj?.subCategories.find((s) => s.name === selectedSubCategory) || null,
+    [activeCategoryObj, selectedSubCategory]
+  );
 
   const filtered = useMemo(() => {
     return (products || []).filter((p) => {
@@ -55,15 +193,15 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
       const matchesCat =
         selectedCategory === 'All'
           ? true
-          : selectedCategory === 'Pet Food'
-            ? isPetFoodProduct(p) && matchesPetFoodSub(p, selectedSubCategory)
-            : p.category === selectedCategory;
+          : matchesCategory(p, selectedCategory) &&
+            matchesSubCategory(p, selectedCategory, selectedSubCategory) &&
+            matchesChildFilter(p, selectedChild);
       const q = search.trim().toLowerCase();
       const matchesSearch =
         !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
-  }, [products, selectedCategory, selectedSubCategory, search, highlightedProductId]);
+  }, [products, selectedCategory, selectedSubCategory, selectedChild, search, highlightedProductId]);
 
   return (
     <div>
@@ -77,17 +215,29 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between' }}>
             <div className="tabs" style={{ marginBottom: 0 }}>
-              {categories.map((cat) => (
+              <button
+                type="button"
+                className={`tab-btn ${selectedCategory === 'All' ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedCategory('All');
+                  setSelectedSubCategory('All');
+                  setSelectedChild('All');
+                }}
+              >
+                All
+              </button>
+              {SHOP_CATEGORIES.map((cat) => (
                 <button
-                  key={cat}
+                  key={cat.name}
                   type="button"
-                  className={`tab-btn ${selectedCategory === cat ? 'active' : ''}`}
+                  className={`tab-btn ${selectedCategory === cat.name ? 'active' : ''}`}
                   onClick={() => {
-                    setSelectedCategory(cat);
+                    setSelectedCategory(cat.name);
                     setSelectedSubCategory('All');
+                    setSelectedChild('All');
                   }}
                 >
-                  {cat}
+                  {cat.name}
                 </button>
               ))}
             </div>
@@ -107,16 +257,51 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
             </div>
           </div>
 
-          {selectedCategory === 'Pet Food' && (
+          {activeCategoryObj && activeCategoryObj.subCategories.length > 0 && (
             <div className="size-pills" style={{ marginTop: 14 }}>
-              {PET_FOOD_SUBS.map((sub) => (
+              <button
+                type="button"
+                className={`pill-btn ${selectedSubCategory === 'All' ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedSubCategory('All');
+                  setSelectedChild('All');
+                }}
+              >
+                All {activeCategoryObj.name}
+              </button>
+              {activeCategoryObj.subCategories.map((sub) => (
                 <button
-                  key={sub}
+                  key={sub.name}
                   type="button"
-                  className={`pill-btn ${selectedSubCategory === sub ? 'active' : ''}`}
-                  onClick={() => setSelectedSubCategory(sub)}
+                  className={`pill-btn ${selectedSubCategory === sub.name ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedSubCategory(sub.name);
+                    setSelectedChild('All');
+                  }}
                 >
-                  {sub === 'All' ? 'All Pet Food' : sub}
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {activeSubObj?.children && activeSubObj.children.length > 0 && (
+            <div className="size-pills" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className={`pill-btn ${selectedChild === 'All' ? 'active' : ''}`}
+                onClick={() => setSelectedChild('All')}
+              >
+                All {activeSubObj.name}
+              </button>
+              {activeSubObj.children.map((child) => (
+                <button
+                  key={child}
+                  type="button"
+                  className={`pill-btn ${selectedChild === child ? 'active' : ''}`}
+                  onClick={() => setSelectedChild(child)}
+                >
+                  {child}
                 </button>
               ))}
             </div>

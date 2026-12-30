@@ -22,12 +22,12 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
     return ['All', ...set];
   }, [products]);
 
-  const PET_FOOD_SUBS = ['All', 'Dog Food', 'Cat Food'];
+  const PET_FOOD_SUBS = ['All', 'Dog Food', 'Cat Food', 'Exotic Food'];
 
   function isPetFoodProduct(p) {
     const cat = String(p.category || '').toLowerCase();
     const text = `${p.name || ''} ${p.description || ''}`.toLowerCase();
-    return cat === 'pet food' || cat === 'nutrition' || text.includes('kibble') || text.includes('dog food') || text.includes('cat food');
+    return cat === 'pet food' || cat === 'nutrition' || text.includes('kibble') || text.includes('dog food') || text.includes('cat food') || text.includes('exotic food');
   }
 
   function matchesPetFoodSub(p, sub) {
@@ -42,7 +42,7 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
       return pet.includes('cat') || pet.includes('all') || cat.includes('cat') || text.includes('cat');
     }
     if (sub === 'Exotic Food') {
-      return pet.includes('Exotic') || pet.includes('all') || cat.includes('cat') || text.includes('Exotic');
+      return pet.includes('exotic') || pet.includes('all') || cat.includes('exotic') || text.includes('exotic');
     }
     return true;
   }

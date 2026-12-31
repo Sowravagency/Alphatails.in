@@ -2,7 +2,7 @@ import "./home.css";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  UserRoundStethoscope, Scissors,Ear, Sparkles, Sun, Heart,
+  UserRoundStethoscope, Scissors,Syringe,Ear, Sparkles, Sun, Heart,
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
 } from 'lucide-react';
@@ -12,7 +12,7 @@ import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPr
 const QUICK_TILES = [
   { label: 'Consultation', badge: '₹499', badgeTone: 'deal', icon:UserRoundStethoscope, to: '/consultation?category=consultation' },
   { label: 'Grooming & Spa', badge: '₹699+', badgeTone: 'deal', icon: Scissors, to: '/appointment?category=services' },
-  { label: 'Nail Cutting', badge: '₹300', badgeTone: 'price', icon: Scissors, to: '/appointment?category=nails-sanitary' },
+  { label: 'Vaccination', badge: '₹300', badgeTone: 'price', icon: Scissors, to: '/appointment?category=vaccination' },
   { label: 'Ear Cleaning', badge: '₹200', badgeTone: 'price', icon: Ear, to: '/appointment?category=nails-sanitary' },
   { label: 'Sanitary Cut', badge: '₹300', badgeTone: 'price', icon: Sparkles, to: '/appointment?category=nails-sanitary' },
   { label: 'Puppy Cut (4mm)', badge: 'Popular', badgeTone: 'new', icon: Heart, to: '/appointment?category=grooming' },

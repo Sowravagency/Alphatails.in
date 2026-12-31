@@ -1257,11 +1257,27 @@ export async function onRequest(context) {
             db.settings.codMaxDistanceKm = Math.round(parsedKm * 10) / 10;
           }
         }
+        if (Array.isArray(body.shopCategories)) {
+          db.settings.shopCategories = body.shopCategories
+            .map((c) => ({
+              name: String(c?.name || '').trim(),
+              subCategories: (Array.isArray(c?.subCategories) ? c.subCategories : [])
+                .map((sc) => ({
+                  name: String(typeof sc === 'string' ? sc : sc?.name || '').trim(),
+                  ...(Array.isArray(sc?.children) && sc.children.length > 0
+                    ? { children: sc.children.map((ch) => String(ch || '').trim()).filter(Boolean) }
+                    : {}),
+                }))
+                .filter((sc) => sc.name),
+            }))
+            .filter((c) => c.name);
+        }
         await writeKV(env, db);
         return jsonResponse({
           siteImages: db.settings.siteImages,
           promoBanner: db.settings.promoBanner,
           codMaxDistanceKm: db.settings.codMaxDistanceKm ?? 30,
+          shopCategories: db.settings.shopCategories || null,
         });
       }
 

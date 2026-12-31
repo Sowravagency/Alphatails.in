@@ -68,8 +68,9 @@ export const SHOP_CATEGORIES = [
 export const CATEGORY_SEP = ' › ';
 
 // Returns flat dropdown options for a given main category name
-export function getSubCategoryOptions(categoryName) {
-  const cat = SHOP_CATEGORIES.find((c) => c.name === categoryName);
+export function getSubCategoryOptions(categoryName, categoryList = SHOP_CATEGORIES) {
+  const list = Array.isArray(categoryList) && categoryList.length > 0 ? categoryList : SHOP_CATEGORIES;
+  const cat = list.find((c) => c.name === categoryName);
   if (!cat || !Array.isArray(cat.subCategories) || cat.subCategories.length === 0) return [];
   const options = [];
   for (const sub of cat.subCategories) {

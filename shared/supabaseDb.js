@@ -95,6 +95,9 @@ export async function readSupabaseDB(env) {
       codMaxDistanceKm: Number.isFinite(Number(s.promo_banner?.codMaxDistanceKm)) && Number(s.promo_banner.codMaxDistanceKm) > 0
         ? Number(s.promo_banner.codMaxDistanceKm)
         : 30,
+      shopCategories: Array.isArray(s.promo_banner?.shopCategories) && s.promo_banner.shopCategories.length > 0
+        ? s.promo_banner.shopCategories
+        : null,
       siteImages: s.site_images || {},
       promoBanner: s.promo_banner || { enabled: false, image: '', productId: '' },
     },
@@ -266,6 +269,9 @@ export async function writeSupabaseDB(env, db) {
       codMaxDistanceKm: Number.isFinite(Number(db.settings.codMaxDistanceKm)) && Number(db.settings.codMaxDistanceKm) > 0
         ? Number(db.settings.codMaxDistanceKm)
         : 30,
+      ...(Array.isArray(db.settings.shopCategories) && db.settings.shopCategories.length > 0
+        ? { shopCategories: db.settings.shopCategories }
+        : {}),
     },
     updated_at: new Date().toISOString(),
   }];

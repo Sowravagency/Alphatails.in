@@ -990,11 +990,27 @@ app.put('/api/admin/settings/media', requireAdmin, async (req, res) => {
       req.db.settings.codMaxDistanceKm = Math.round(parsedKm * 10) / 10;
     }
   }
+  if (Array.isArray(req.body?.shopCategories)) {
+    req.db.settings.shopCategories = req.body.shopCategories
+      .map((c) => ({
+        name: String(c?.name || '').trim(),
+        subCategories: (Array.isArray(c?.subCategories) ? c.subCategories : [])
+          .map((sc) => ({
+            name: String(typeof sc === 'string' ? sc : sc?.name || '').trim(),
+            ...(Array.isArray(sc?.children) && sc.children.length > 0
+              ? { children: sc.children.map((ch) => String(ch || '').trim()).filter(Boolean) }
+              : {}),
+          }))
+          .filter((sc) => sc.name),
+      }))
+      .filter((c) => c.name);
+  }
   await writeDB(req.db);
   res.json({
     siteImages: req.db.settings.siteImages,
     promoBanner: req.db.settings.promoBanner,
     codMaxDistanceKm: req.db.settings.codMaxDistanceKm ?? 30,
+    shopCategories: req.db.settings.shopCategories || null,
   });
 });
 

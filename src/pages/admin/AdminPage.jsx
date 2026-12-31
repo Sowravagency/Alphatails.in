@@ -215,6 +215,10 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
     productId: '',
   });
   const [codMaxDistanceKm, setCodMaxDistanceKm] = useState(30);
+  const [shopCategoriesForm, setShopCategoriesForm] = useState(SHOP_CATEGORIES);
+  const [newShopCat, setNewShopCat] = useState({ name: '', subCategories: '' });
+  const [newShopSubInputs, setNewShopSubInputs] = useState({});
+  const [showShopCatManager, setShowShopCatManager] = useState(false);
 
   function handleInventoryCsvUpload(e) {
     const file = e.target.files?.[0];
@@ -284,6 +288,11 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
       }
       if (Number.isFinite(Number(res.settings?.codMaxDistanceKm)) && Number(res.settings.codMaxDistanceKm) > 0) {
         setCodMaxDistanceKm(Number(res.settings.codMaxDistanceKm));
+      }
+      if (Array.isArray(res.settings?.shopCategories) && res.settings.shopCategories.length > 0) {
+        setShopCategoriesForm(res.settings.shopCategories);
+      } else {
+        setShopCategoriesForm(SHOP_CATEGORIES);
       }
       setAuthed(true);
       setError('');
@@ -914,6 +923,219 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
               </div>
 
               <div className="card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <h3 style={{ marginBottom: 4 }}>Manage Shop Categories & Sub-Categories ({shopCategoriesForm.length})</h3>
+                    <p className="muted" style={{ fontSize: '0.84rem', margin: 0 }}>
+                      Add, rename, or remove categories and sub-categories for your Shop page & Inventory dropdowns.
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setShowShopCatManager((v) => !v)}
+                    >
+                      {showShopCatManager ? 'Hide' : 'Manage Shop Categories'}
+                    </button>
+                    {showShopCatManager && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ background: '#123b36' }}
+                        onClick={() =>
+                          runAndReload(
+                            () => adminRequest(pin, '/api/admin/settings/media', {
+                              method: 'PUT',
+                              body: JSON.stringify({ shopCategories: shopCategoriesForm }),
+                            }),
+                            'Shop categories & sub-categories saved!'
+                          )
+                        }
+                      >
+                        Save Shop Categories
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {showShopCatManager && (
+                  <div style={{ marginTop: 16, display: 'grid', gap: 14 }}>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const name = newShopCat.name.trim();
+                        if (!name) return;
+                        if (shopCategoriesForm.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+                          setError(`Shop category "${name}" already exists.`);
+                          return;
+                        }
+                        const subs = newShopCat.subCategories
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                          .map((s) => ({ name: s }));
+                        setShopCategoriesForm((prev) => [...prev, { name, subCategories: subs }]);
+                        setNewShopCat({ name: '', subCategories: '' });
+                        setNotice(`Added "${name}" — click "Save Shop Categories" to publish.`);
+                      }}
+                      style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
+                    >
+                      <input
+                        className="input"
+                        style={{ flex: 1, minWidth: 180 }}
+                        required
+                        placeholder="New shop category (e.g. Health Care)"
+                        value={newShopCat.name}
+                        onChange={(e) => setNewShopCat((p) => ({ ...p, name: e.target.value }))}
+                      />
+                      <input
+                        className="input"
+                        style={{ flex: 1.4, minWidth: 200 }}
+                        placeholder="Sub-categories, comma-separated (optional)"
+                        value={newShopCat.subCategories}
+                        onChange={(e) => setNewShopCat((p) => ({ ...p, subCategories: e.target.value }))}
+                      />
+                      <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>
+                        <Plus size={14} /> Add Category
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => {
+                          if (!window.confirm('Reset Shop categories back to the default 8 categories?')) return;
+                          setShopCategoriesForm(SHOP_CATEGORIES);
+                          setNotice('Reset to defaults — click "Save Shop Categories" to apply.');
+                        }}
+                      >
+                        Reset Defaults
+                      </button>
+                    </form>
+
+                    <div className="grid-3" style={{ gap: 12 }}>
+                      {shopCategoriesForm.map((cat, catIdx) => (
+                        <div key={`${cat.name}-${catIdx}`} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12, background: '#fff' }}>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+                            <input
+                              className="input"
+                              style={{ padding: '5px 8px', fontSize: '0.88rem', fontWeight: 700, flex: 1, minWidth: 0 }}
+                              value={cat.name}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setShopCategoriesForm((prev) => prev.map((item, i) => (i === catIdx ? { ...item, name: val } : item)));
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              title={`Delete "${cat.name}"`}
+                              onClick={() => {
+                                if (!window.confirm(`Remove shop category "${cat.name}"?`)) return;
+                                setShopCategoriesForm((prev) => prev.filter((_, i) => i !== catIdx));
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+
+                          <div style={{ display: 'grid', gap: 5, marginBottom: 8 }}>
+                            {(cat.subCategories || []).map((sc, scIdx) => (
+                              <div key={`${sc.name}-${scIdx}`} style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                                <input
+                                  className="input"
+                                  style={{ padding: '4px 8px', fontSize: '0.8rem', flex: 1, minWidth: 0 }}
+                                  value={sc.name}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setShopCategoriesForm((prev) =>
+                                      prev.map((item, i) =>
+                                        i === catIdx
+                                          ? {
+                                              ...item,
+                                              subCategories: item.subCategories.map((sub, j) => (j === scIdx ? { ...sub, name: val } : sub)),
+                                            }
+                                          : item
+                                      )
+                                    );
+                                  }}
+                                />
+                                {Array.isArray(sc.children) && sc.children.length > 0 && (
+                                  <span className="muted" style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }} title={sc.children.join(', ')}>
+                                    ({sc.children.length} types)
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline"
+                                  style={{ padding: '2px 6px' }}
+                                  title="Remove sub-category"
+                                  onClick={() =>
+                                    setShopCategoriesForm((prev) =>
+                                      prev.map((item, i) =>
+                                        i === catIdx
+                                          ? { ...item, subCategories: item.subCategories.filter((_, j) => j !== scIdx) }
+                                          : item
+                                      )
+                                    )
+                                  }
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <input
+                              className="input"
+                              style={{ padding: '4px 8px', fontSize: '0.8rem', flex: 1, minWidth: 0 }}
+                              placeholder="Add sub-category..."
+                              value={newShopSubInputs[catIdx] || ''}
+                              onChange={(e) => setNewShopSubInputs((prev) => ({ ...prev, [catIdx]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  const subName = (newShopSubInputs[catIdx] || '').trim();
+                                  if (!subName) return;
+                                  setShopCategoriesForm((prev) =>
+                                    prev.map((item, i) =>
+                                      i === catIdx
+                                        ? { ...item, subCategories: [...(item.subCategories || []), { name: subName }] }
+                                        : item
+                                    )
+                                  );
+                                  setNewShopSubInputs((prev) => ({ ...prev, [catIdx]: '' }));
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline"
+                              style={{ padding: '3px 7px' }}
+                              onClick={() => {
+                                const subName = (newShopSubInputs[catIdx] || '').trim();
+                                if (!subName) return;
+                                setShopCategoriesForm((prev) =>
+                                  prev.map((item, i) =>
+                                    i === catIdx
+                                      ? { ...item, subCategories: [...(item.subCategories || []), { name: subName }] }
+                                      : item
+                                  )
+                                );
+                                setNewShopSubInputs((prev) => ({ ...prev, [catIdx]: '' }));
+                              }}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="card">
                 <h3 style={{ marginBottom: 14 }}>{editingProd ? `Edit Product: ${editingProd.name}` : 'Add New Product'}</h3>
                 <form
                   onSubmit={(e) => {
@@ -957,9 +1179,9 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                         </div>
                         {(() => {
                           const parsedCat = parseProductCategory(form.category);
-                          const isKnownMain = SHOP_CATEGORIES.some((c) => c.name === parsedCat.main);
+                          const isKnownMain = shopCategoriesForm.some((c) => c.name === parsedCat.main);
                           const selectedMain = isKnownMain ? parsedCat.main : '';
-                          const subOptions = getSubCategoryOptions(selectedMain);
+                          const subOptions = getSubCategoryOptions(selectedMain, shopCategoriesForm);
                           return (
                             <>
                               <div className="form-group">
@@ -974,7 +1196,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                                   }}
                                 >
                                   <option value="">-- Select Category --</option>
-                                  {SHOP_CATEGORIES.map((c) => (
+                                  {shopCategoriesForm.map((c) => (
                                     <option key={c.name} value={c.name}>{c.name}</option>
                                   ))}
                                 </select>

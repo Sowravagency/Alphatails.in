@@ -107,7 +107,7 @@ function matchesChildFilter(product, childName) {
   return text.includes(c);
 }
 
-export default function ShopPage({ products, offers = [], onAddToCart }) {
+export default function ShopPage({ products, offers = [], shopCategories = null, onAddToCart }) {
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -115,14 +115,34 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
   const [selectedChild, setSelectedChild] = useState('All');
   const highlightedProductId = searchParams.get('product') || '';
 
+  const categoryList = useMemo(
+    () => (Array.isArray(shopCategories) && shopCategories.length > 0 ? shopCategories : SHOP_CATEGORIES),
+    [shopCategories]
+  );
+
   useEffect(() => {
     const q = searchParams.get('q');
     if (q !== null) setSearch(q);
   }, [searchParams]);
 
+  // Read ?category=...&sub=...&child=... from Home page links
+  useEffect(() => {
+    const catParam = searchParams.get('category');
+    const subParam = searchParams.get('sub');
+    const childParam = searchParams.get('child');
+    if (catParam) {
+      const matched = categoryList.find((c) => norm(c.name) === norm(catParam));
+      if (matched) {
+        setSelectedCategory(matched.name);
+        setSelectedSubCategory(subParam || 'All');
+        setSelectedChild(childParam || 'All');
+      }
+    }
+  }, [searchParams, categoryList]);
+
   const activeCategoryObj = useMemo(
-    () => SHOP_CATEGORIES.find((c) => c.name === selectedCategory) || null,
-    [selectedCategory]
+    () => categoryList.find((c) => c.name === selectedCategory) || null,
+    [categoryList, selectedCategory]
   );
 
   const activeSubObj = useMemo(
@@ -191,7 +211,7 @@ export default function ShopPage({ products, offers = [], onAddToCart }) {
             >
               All
             </button>
-            {SHOP_CATEGORIES.map((cat) => (
+            {categoryList.map((cat) => (
               <button
                 key={cat.name}
                 type="button"

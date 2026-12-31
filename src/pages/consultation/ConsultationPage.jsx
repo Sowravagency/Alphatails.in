@@ -2,6 +2,7 @@ import "./consultation.css";
 import { useState, useEffect } from 'react';
 import { Calendar, Clock, Stethoscope, Award, ShieldCheck, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { createBooking, formatINR } from '../../api.js';
+import { getEffectiveSchedule, DOCTOR_SERVICE_ID } from '../../../shared/scheduleHelper.js';
 
 const DOCTOR = {
   name: 'Dr. K. Anudeep ',
@@ -45,8 +46,9 @@ export default function ConsultationPage({ data, user, authToken, onBookingSucce
     }
   }, [user]);
 
-  const isDateBlocked = schedule.blockedDates?.includes(date);
-  const blockedForDate = schedule.blockedSlots?.[date] || [];
+  const doctorSchedule = getEffectiveSchedule(schedule, DOCTOR_SERVICE_ID);
+  const isDateBlocked = doctorSchedule.blockedDates.includes(date);
+  const blockedForDate = doctorSchedule.blockedSlotsForDate(date);
   const bookedForDate = schedule.bookedSlotsByDate?.[date] || [];
 
   async function handleSubmit(e) {
@@ -171,7 +173,7 @@ export default function ConsultationPage({ data, user, authToken, onBookingSucce
                   </div>
                 ) : (
                   <div className="slot-grid">
-                    {(schedule.timeSlots || []).map((slot) => {
+                    {(doctorSchedule.timeSlots || []).map((slot) => {
                       const blocked = blockedForDate.includes(slot);
                       const booked = bookedForDate.includes(slot);
                       return (

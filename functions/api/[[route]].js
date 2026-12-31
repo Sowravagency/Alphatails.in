@@ -2,6 +2,7 @@ import { DEFAULT_DATA, generateId } from '../../shared/defaultData.js';
 import { getActiveOfferForProduct } from '../../shared/offerPricing.js';
 import { calculateDeliveryFee } from '../../shared/deliveryPricing.js';
 import { notifyBookingCreated, notifyOrderCreated } from '../../shared/notifications.js';
+import { PER_SERVICE_KEY, getCombinedEffectiveSchedule } from '../../shared/scheduleHelper.js';
 import {
   hasSupabaseConfig,
   readSupabaseDB,
@@ -624,10 +625,11 @@ export async function onRequest(context) {
         return jsonResponse({ error: 'Please select at least one valid service.' }, 400);
       }
 
-      if (db.schedule.blockedDates.includes(date)) return jsonResponse({ error: 'This date is unavailable for bookings.' }, 409);
-      if (!db.schedule.timeSlots.includes(timeSlot)) return jsonResponse({ error: 'Selected time slot does not exist.' }, 400);
-      if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
-        return jsonResponse({ error: 'This time slot has been blocked by the studio.' }, 409);
+      const effectiveSched = getCombinedEffectiveSchedule(db.schedule, resolvedItems.map((x) => x.serviceId));
+      if (effectiveSched.blockedDates.includes(date)) return jsonResponse({ error: 'This date is unavailable for the selected service(s).' }, 409);
+      if (!effectiveSched.timeSlots.includes(timeSlot)) return jsonResponse({ error: 'Selected time slot is not available for the selected service(s).' }, 400);
+      if (effectiveSched.blockedSlotsForDate(date).includes(timeSlot)) {
+        return jsonResponse({ error: 'This time slot has been blocked for the selected service(s).' }, 409);
       }
       const alreadyBooked = db.bookings.some(
         (b) => b.date === date && b.timeSlot === timeSlot && b.status !== 'cancelled'
@@ -1426,43 +1428,105 @@ export async function onRequest(context) {
         }
       }
 
+      const ensurePerServiceEntry = (serviceId) => {
+        if (!db.schedule.blockedSlots || typeof db.schedule.blockedSlots !== 'object') db.schedule.blockedSlots = {};
+        if (!db.schedule.blockedSlots[PER_SERVICE_KEY] || typeof db.schedule.blockedSlots[PER_SERVICE_KEY] !== 'object') {
+          db.schedule.blockedSlots[PER_SERVICE_KEY] = {};
+        }
+        const map = db.schedule.blockedSlots[PER_SERVICE_KEY];
+        if (!map[serviceId]) {
+          map[serviceId] = {
+            timeSlots: [...(db.schedule.timeSlots || [])],
+            blockedDates: [],
+            blockedSlots: {},
+          };
+        }
+        return map[serviceId];
+      };
+
       if (route === '/admin/schedule/slots') {
         const slot = body.slot?.trim();
+        const scopeId = String(body.serviceId || '').trim();
+        const isScoped = scopeId && scopeId !== 'global';
         if (method === 'POST') {
           if (!slot) return jsonResponse({ error: 'Time slot label is required.' }, 400);
-          if (!db.schedule.timeSlots.includes(slot)) {
+          if (isScoped) {
+            const entry = ensurePerServiceEntry(scopeId);
+            if (!Array.isArray(entry.timeSlots)) entry.timeSlots = [...(db.schedule.timeSlots || [])];
+            if (!entry.timeSlots.includes(slot)) {
+              entry.timeSlots.push(slot);
+              await writeKV(env, db);
+            }
+          } else if (!db.schedule.timeSlots.includes(slot)) {
             db.schedule.timeSlots.push(slot);
             await writeKV(env, db);
           }
           return jsonResponse(db.schedule);
         }
         if (method === 'DELETE') {
-          db.schedule.timeSlots = db.schedule.timeSlots.filter((s) => s !== slot);
+          if (isScoped) {
+            const entry = ensurePerServiceEntry(scopeId);
+            entry.timeSlots = (entry.timeSlots || []).filter((s) => s !== slot);
+          } else {
+            db.schedule.timeSlots = db.schedule.timeSlots.filter((s) => s !== slot);
+          }
           await writeKV(env, db);
           return jsonResponse(db.schedule);
         }
       }
 
       if (method === 'POST' && route === '/admin/schedule/block-date') {
-        const { date, blocked } = body;
+        const { date, blocked, serviceId } = body;
         if (!date) return jsonResponse({ error: 'Date is required.' }, 400);
-        const set = new Set(db.schedule.blockedDates);
-        if (blocked) set.add(date);
-        else set.delete(date);
-        db.schedule.blockedDates = [...set].sort();
+        const scopeId = String(serviceId || '').trim();
+        if (scopeId && scopeId !== 'global') {
+          const entry = ensurePerServiceEntry(scopeId);
+          const set = new Set(Array.isArray(entry.blockedDates) ? entry.blockedDates : []);
+          if (blocked) set.add(date);
+          else set.delete(date);
+          entry.blockedDates = [...set].sort();
+        } else {
+          const set = new Set(db.schedule.blockedDates);
+          if (blocked) set.add(date);
+          else set.delete(date);
+          db.schedule.blockedDates = [...set].sort();
+        }
         await writeKV(env, db);
         return jsonResponse(db.schedule);
       }
 
       if (method === 'POST' && route === '/admin/schedule/block-slot') {
-        const { date, timeSlot, blocked } = body;
+        const { date, timeSlot, blocked, serviceId } = body;
         if (!date || !timeSlot) return jsonResponse({ error: 'Date and time slot are required.' }, 400);
-        const current = new Set(db.schedule.blockedSlots[date] || []);
-        if (blocked) current.add(timeSlot);
-        else current.delete(timeSlot);
-        if (current.size === 0) delete db.schedule.blockedSlots[date];
-        else db.schedule.blockedSlots[date] = [...current];
+        const scopeId = String(serviceId || '').trim();
+        if (scopeId && scopeId !== 'global') {
+          const entry = ensurePerServiceEntry(scopeId);
+          if (!entry.blockedSlots || typeof entry.blockedSlots !== 'object') entry.blockedSlots = {};
+          const current = new Set(entry.blockedSlots[date] || []);
+          if (blocked) current.add(timeSlot);
+          else current.delete(timeSlot);
+          if (current.size === 0) delete entry.blockedSlots[date];
+          else entry.blockedSlots[date] = [...current];
+        } else {
+          const current = new Set(db.schedule.blockedSlots[date] || []);
+          if (blocked) current.add(timeSlot);
+          else current.delete(timeSlot);
+          if (current.size === 0) delete db.schedule.blockedSlots[date];
+          else db.schedule.blockedSlots[date] = [...current];
+        }
         await writeKV(env, db);
+        return jsonResponse(db.schedule);
+      }
+
+      if (method === 'POST' && route === '/admin/schedule/reset-service') {
+        const scopeId = String(body.serviceId || '').trim();
+        if (scopeId && db.schedule.blockedSlots?.[PER_SERVICE_KEY]?.[scopeId]) {
+          delete db.schedule.blockedSlots[PER_SERVICE_KEY][scopeId];
+          if (Object.keys(db.schedule.blockedSlots[PER_SERVICE_KEY]).length === 0) {
+            delete db.schedule.blockedSlots[PER_SERVICE_KEY];
+          }
+          await writeKV(env, db);
+        }
         return jsonResponse(db.schedule);
       }
     }

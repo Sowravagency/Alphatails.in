@@ -15,6 +15,11 @@ import {
   parseProductCategory,
   formatProductCategory,
 } from '../../../shared/shopCategories.js';
+import {
+  PER_SERVICE_KEY,
+  DOCTOR_SERVICE_ID,
+  getEffectiveSchedule,
+} from '../../../shared/scheduleHelper.js';
 import AlphaTailsLogo from '../../components/AlphaTailsLogo.jsx';
 
 function todayISO() {
@@ -166,6 +171,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
   // Slots & Blocking
   const [newSlotLabel, setNewSlotLabel] = useState('');
   const [manageDate, setManageDate] = useState(todayISO());
+  const [scheduleScope, setScheduleScope] = useState('global');
 
   // Coupons state
   const emptyCouponForm = {
@@ -2118,118 +2124,199 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
           )}
 
           {/* TAB: SLOTS & BLOCKING */}
-          {tab === 'slots' && (
-            <div className="grid-2" style={{ alignItems: 'start' }}>
-              <div className="card">
-                <h3 style={{ marginBottom: 10 }}>Grooming Time Slots</h3>
-                <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
-                  Add or remove daily time slots shown on the Services & Consultation pages.
-                </p>
-                <form
-                  style={{ display: 'flex', gap: 8, marginBottom: 16 }}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    runAndReload(
-                      () => adminRequest(pin, '/api/admin/schedule/slots', {
-                        method: 'POST',
-                        body: JSON.stringify({ slot: newSlotLabel }),
-                      }),
-                      `Slot "${newSlotLabel}" added!`
-                    ).then(() => setNewSlotLabel(''));
-                  }}
-                >
-                  <input className="input" placeholder="e.g. 07:00 PM" value={newSlotLabel} onChange={(e) => setNewSlotLabel(e.target.value)} />
-                  <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>Add Slot</button>
-                </form>
+          {tab === 'slots' && (() => {
+            const perMap = schedule.blockedSlots?.[PER_SERVICE_KEY] || {};
+            const scoped = getEffectiveSchedule(schedule, scheduleScope);
+            const isGlobalScope = scheduleScope === 'global';
+            const selectedServiceObj = services.find((s) => s.id === scheduleScope);
+            const scopeLabel = isGlobalScope
+              ? 'Global Default (All Services)'
+              : scheduleScope === DOCTOR_SERVICE_ID
+                ? 'Doctor Consultation'
+                : (selectedServiceObj?.name || scheduleScope);
+            const hasCustomOverride = !isGlobalScope && Boolean(perMap[scheduleScope]);
+            const scopedOwnBlockedDates = isGlobalScope
+              ? (schedule.blockedDates || [])
+              : (Array.isArray(perMap[scheduleScope]?.blockedDates) ? perMap[scheduleScope].blockedDates : []);
+            const scopedOwnBlockedForDay = isGlobalScope
+              ? (Array.isArray(schedule.blockedSlots?.[manageDate]) ? schedule.blockedSlots[manageDate] : [])
+              : (Array.isArray(perMap[scheduleScope]?.blockedSlots?.[manageDate]) ? perMap[scheduleScope].blockedSlots[manageDate] : []);
+            const isDayBlocked = scopedOwnBlockedDates.includes(manageDate);
 
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {schedule.timeSlots.map((slot) => (
-                    <div key={slot} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 10 }}>
-                      <strong>{slot}</strong>
+            return (
+              <div style={{ display: 'grid', gap: 18 }}>
+                {/* Service / Booking Selector */}
+                <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap' }}>
+                  <div className="form-group" style={{ marginBottom: 0, flex: 1, minWidth: 240 }}>
+                    <label>Manage Slots & Blocking For:</label>
+                    <select
+                      className="select"
+                      value={scheduleScope}
+                      onChange={(e) => setScheduleScope(e.target.value)}
+                    >
+                      <option value="global">Global Default (All Services & Bookings)</option>
+                      <option value={DOCTOR_SERVICE_ID}>Doctor Consultation{perMap[DOCTOR_SERVICE_ID] ? ' ★ (Custom)' : ''}</option>
+                      {categories.map((cat) => {
+                        const catSrvs = services.filter((s) => s.categoryId === cat.id);
+                        if (catSrvs.length === 0) return null;
+                        return (
+                          <optgroup key={cat.id} label={cat.name}>
+                            {catSrvs.map((srv) => (
+                              <option key={srv.id} value={srv.id}>
+                                {srv.name}{perMap[srv.id] ? ' ★ (Custom)' : ''}
+                              </option>
+                            ))}
+                          </optgroup>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span className={`badge ${hasCustomOverride ? 'badge-teal' : 'badge-pending'}`}>
+                      {isGlobalScope ? 'Global Schedule' : hasCustomOverride ? 'Custom Schedule Active' : 'Using Global Default'}
+                    </span>
+                    {hasCustomOverride && (
                       <button
                         type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => runAndReload(() => adminRequest(pin, '/api/admin/schedule/slots', { method: 'DELETE', body: JSON.stringify({ slot }) }), `Slot "${slot}" removed.`)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="card">
-                <h3 style={{ marginBottom: 10 }}>Block Days or Specific Slots</h3>
-                <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 14 }}>
-                  Select a date to block the entire day or toggle individual slots when unavailable.
-                </p>
-                <div className="form-group">
-                  <label>Select Date</label>
-                  <input type="date" className="input" value={manageDate} onChange={(e) => setManageDate(e.target.value)} />
-                </div>
-
-                {(() => {
-                  const isDayBlocked = schedule.blockedDates.includes(manageDate);
-                  const blockedForDay = schedule.blockedSlots[manageDate] || [];
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${isDayBlocked ? 'btn-primary' : 'btn-danger'}`}
-                        style={{ marginBottom: 16 }}
-                        onClick={() =>
+                        className="btn btn-sm btn-outline"
+                        onClick={() => {
+                          if (!window.confirm(`Reset "${scopeLabel}" back to the Global Default schedule?`)) return;
                           runAndReload(
-                            () => adminRequest(pin, '/api/admin/schedule/block-date', {
+                            () => adminRequest(pin, '/api/admin/schedule/reset-service', {
                               method: 'POST',
-                              body: JSON.stringify({ date: manageDate, blocked: !isDayBlocked }),
+                              body: JSON.stringify({ serviceId: scheduleScope }),
                             }),
-                            isDayBlocked ? `Unblocked ${manageDate}` : `Blocked entire day ${manageDate}`
-                          )
-                        }
-                      >
-                        {isDayBlocked ? <Unlock size={15} /> : <Lock size={15} />}
-                        {isDayBlocked ? `Unblock Entire Day (${manageDate})` : `Block Entire Day (${manageDate})`}
-                      </button>
-
-                      <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 8 }}>
-                        Toggle Individual Slots on {manageDate}:
-                      </strong>
-                      <div className="slot-grid" style={{ marginBottom: 18 }}>
-                        {schedule.timeSlots.map((slot) => {
-                          const isSlotBlocked = blockedForDay.includes(slot);
-                          return (
-                            <button
-                              key={slot}
-                              type="button"
-                              className={`pill-btn ${isSlotBlocked ? '' : 'active'}`}
-                              style={isSlotBlocked ? { background: '#ffebee', color: 'var(--danger)', borderColor: 'rgba(198,40,40,0.3)' } : {}}
-                              onClick={() =>
-                                runAndReload(
-                                  () => adminRequest(pin, '/api/admin/schedule/block-slot', {
-                                    method: 'POST',
-                                    body: JSON.stringify({ date: manageDate, timeSlot: slot, blocked: !isSlotBlocked }),
-                                  }),
-                                  isSlotBlocked ? `Unblocked ${slot} on ${manageDate}` : `Blocked ${slot} on ${manageDate}`
-                                )
-                              }
-                            >
-                              {slot} {isSlotBlocked ? '(Blocked)' : '(Open)'}
-                            </button>
+                            `"${scopeLabel}" reset to Global Default.`
                           );
-                        })}
-                      </div>
+                        }}
+                      >
+                        Reset to Global Default
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-                      {schedule.blockedDates.length > 0 && (
-                        <div className="alert alert-info" style={{ marginBottom: 0 }}>
-                          <strong>Blocked Dates:</strong> {schedule.blockedDates.join(', ')}
+                <div className="grid-2" style={{ alignItems: 'start' }}>
+                  <div className="card">
+                    <h3 style={{ marginBottom: 8 }}>Time Slots — {scopeLabel}</h3>
+                    <p className="muted" style={{ fontSize: '0.86rem', marginBottom: 14 }}>
+                      {isGlobalScope
+                        ? 'Default daily slots used by every service that does not have a custom schedule.'
+                        : 'Adding or removing a slot here customizes only this service/booking.'}
+                    </p>
+                    <form
+                      style={{ display: 'flex', gap: 8, marginBottom: 16 }}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        runAndReload(
+                          () => adminRequest(pin, '/api/admin/schedule/slots', {
+                            method: 'POST',
+                            body: JSON.stringify({ slot: newSlotLabel, serviceId: scheduleScope }),
+                          }),
+                          `Slot "${newSlotLabel}" added to ${scopeLabel}!`
+                        ).then(() => setNewSlotLabel(''));
+                      }}
+                    >
+                      <input className="input" placeholder="e.g. 07:00 PM" value={newSlotLabel} onChange={(e) => setNewSlotLabel(e.target.value)} />
+                      <button type="submit" className="btn btn-primary btn-sm" style={{ background: '#123b36' }}>Add Slot</button>
+                    </form>
+
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {(scoped.timeSlots || []).length === 0 ? (
+                        <p className="muted" style={{ fontSize: '0.86rem' }}>No slots configured for {scopeLabel}.</p>
+                      ) : (scoped.timeSlots || []).map((slot) => (
+                        <div key={slot} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 10 }}>
+                          <strong>{slot}</strong>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() =>
+                              runAndReload(
+                                () => adminRequest(pin, '/api/admin/schedule/slots', {
+                                  method: 'DELETE',
+                                  body: JSON.stringify({ slot, serviceId: scheduleScope }),
+                                }),
+                                `Slot "${slot}" removed from ${scopeLabel}.`
+                              )
+                            }
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
-                      )}
-                    </>
-                  );
-                })()}
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="card">
+                    <h3 style={{ marginBottom: 8 }}>Block Days or Slots — {scopeLabel}</h3>
+                    <p className="muted" style={{ fontSize: '0.86rem', marginBottom: 14 }}>
+                      Select a date to block the entire day or toggle individual slots for <strong>{scopeLabel}</strong>.
+                    </p>
+                    <div className="form-group">
+                      <label>Select Date</label>
+                      <input type="date" className="input" value={manageDate} onChange={(e) => setManageDate(e.target.value)} />
+                    </div>
+
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${isDayBlocked ? 'btn-primary' : 'btn-danger'}`}
+                      style={{ marginBottom: 16 }}
+                      onClick={() =>
+                        runAndReload(
+                          () => adminRequest(pin, '/api/admin/schedule/block-date', {
+                            method: 'POST',
+                            body: JSON.stringify({ date: manageDate, blocked: !isDayBlocked, serviceId: scheduleScope }),
+                          }),
+                          isDayBlocked ? `Unblocked ${manageDate} for ${scopeLabel}` : `Blocked ${manageDate} for ${scopeLabel}`
+                        )
+                      }
+                    >
+                      {isDayBlocked ? <Unlock size={15} /> : <Lock size={15} />}
+                      {isDayBlocked ? `Unblock Day (${manageDate})` : `Block Entire Day (${manageDate})`}
+                    </button>
+
+                    <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: 8 }}>
+                      Toggle Individual Slots on {manageDate}:
+                    </strong>
+                    <div className="slot-grid" style={{ marginBottom: 18 }}>
+                      {(scoped.timeSlots || []).map((slot) => {
+                        const isOwnBlocked = scopedOwnBlockedForDay.includes(slot);
+                        const isInheritedBlocked = !isGlobalScope && !isOwnBlocked && (schedule.blockedSlots?.[manageDate] || []).includes(slot);
+                        const isSlotBlocked = isOwnBlocked || isInheritedBlocked;
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            className={`pill-btn ${isSlotBlocked ? '' : 'active'}`}
+                            disabled={isInheritedBlocked}
+                            title={isInheritedBlocked ? 'Blocked globally — unblock in Global Default' : ''}
+                            style={isSlotBlocked ? { background: '#ffebee', color: 'var(--danger)', borderColor: 'rgba(198,40,40,0.3)' } : {}}
+                            onClick={() =>
+                              runAndReload(
+                                () => adminRequest(pin, '/api/admin/schedule/block-slot', {
+                                  method: 'POST',
+                                  body: JSON.stringify({ date: manageDate, timeSlot: slot, blocked: !isOwnBlocked, serviceId: scheduleScope }),
+                                }),
+                                isOwnBlocked ? `Unblocked ${slot} on ${manageDate}` : `Blocked ${slot} on ${manageDate}`
+                              )
+                            }
+                          >
+                            {slot} {isInheritedBlocked ? '(Global Block)' : isOwnBlocked ? '(Blocked)' : '(Open)'}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {scopedOwnBlockedDates.length > 0 && (
+                      <div className="alert alert-info" style={{ marginBottom: 0 }}>
+                        <strong>Blocked Dates ({scopeLabel}):</strong> {scopedOwnBlockedDates.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB: COUPONS */}
           {tab === 'coupons' && (

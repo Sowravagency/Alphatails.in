@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Calendar, Clock, CheckCircle2, AlertTriangle, Inbox, X } from 'lucide-react';
 import { createBooking, validateCoupon, formatINR } from '../../api.js';
+import { getCombinedEffectiveSchedule } from '../../../shared/scheduleHelper.js';
 
 function todayISO() {
   const d = new Date();
@@ -116,8 +117,12 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
     }
   }, [user]);
 
-  const isDateBlocked = schedule.blockedDates?.includes(date);
-  const blockedForDate = schedule.blockedSlots?.[date] || [];
+  const effectiveSchedule = useMemo(
+    () => getCombinedEffectiveSchedule(schedule, resolvedSelected.map((x) => x.serviceId)),
+    [schedule, resolvedSelected]
+  );
+  const isDateBlocked = effectiveSchedule.blockedDates.includes(date);
+  const blockedForDate = effectiveSchedule.blockedSlotsForDate(date);
   const bookedForDate = schedule.bookedSlotsByDate?.[date] || [];
 
   const servicesSubtotal = resolvedSelected.reduce((sum, item) => sum + item.price, 0);
@@ -501,7 +506,7 @@ export default function AppointmentPage({ data, user, authToken, onBookingSucces
                         </div>
                       ) : (
                         <div className="slot-grid">
-                          {(schedule.timeSlots || []).map((slot) => {
+                          {(effectiveSchedule.timeSlots || []).map((slot) => {
                             const blocked = blockedForDate.includes(slot);
                             const booked = bookedForDate.includes(slot);
                             const disabled = blocked || booked;

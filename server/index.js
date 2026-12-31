@@ -24,6 +24,7 @@ app.use(express.json({ limit: '5mb' }));
 import { DEFAULT_DATA } from '../shared/defaultData.js';
 import { getActiveOfferForProduct } from '../shared/offerPricing.js';
 import { calculateDeliveryFee } from '../shared/deliveryPricing.js';
+import { PER_SERVICE_KEY, getCombinedEffectiveSchedule } from '../shared/scheduleHelper.js';
 
 function ensureShape(db) {
   if (!Array.isArray(db.users)) db.users = [];
@@ -369,10 +370,11 @@ app.post('/api/bookings', async (req, res) => {
     return res.status(400).json({ error: 'Please select at least one valid service.' });
   }
 
-  if (db.schedule.blockedDates.includes(date)) return res.status(409).json({ error: 'This date is unavailable for bookings.' });
-  if (!db.schedule.timeSlots.includes(timeSlot)) return res.status(400).json({ error: 'Selected time slot does not exist.' });
-  if ((db.schedule.blockedSlots[date] || []).includes(timeSlot)) {
-    return res.status(409).json({ error: 'This time slot has been blocked by the studio.' });
+  const effectiveSched = getCombinedEffectiveSchedule(db.schedule, resolvedItems.map((x) => x.serviceId));
+  if (effectiveSched.blockedDates.includes(date)) return res.status(409).json({ error: 'This date is unavailable for the selected service(s).' });
+  if (!effectiveSched.timeSlots.includes(timeSlot)) return res.status(400).json({ error: 'Selected time slot is not available for the selected service(s).' });
+  if (effectiveSched.blockedSlotsForDate(date).includes(timeSlot)) {
+    return res.status(409).json({ error: 'This time slot has been blocked for the selected service(s).' });
   }
   const alreadyBooked = db.bookings.some(
     (b) => b.date === date && b.timeSlot === timeSlot && b.status !== 'cancelled'
@@ -1154,10 +1156,35 @@ app.delete('/api/admin/services/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
+function ensurePerServiceEntry(schedule, serviceId) {
+  if (!schedule.blockedSlots || typeof schedule.blockedSlots !== 'object') schedule.blockedSlots = {};
+  if (!schedule.blockedSlots[PER_SERVICE_KEY] || typeof schedule.blockedSlots[PER_SERVICE_KEY] !== 'object') {
+    schedule.blockedSlots[PER_SERVICE_KEY] = {};
+  }
+  const map = schedule.blockedSlots[PER_SERVICE_KEY];
+  if (!map[serviceId]) {
+    map[serviceId] = {
+      timeSlots: [...(schedule.timeSlots || [])],
+      blockedDates: [],
+      blockedSlots: {},
+    };
+  }
+  return map[serviceId];
+}
+
 app.post('/api/admin/schedule/slots', requireAdmin, async (req, res) => {
   const slot = req.body?.slot?.trim();
+  const scopeId = String(req.body?.serviceId || '').trim();
+  const isScoped = scopeId && scopeId !== 'global';
   if (!slot) return res.status(400).json({ error: 'Time slot label is required.' });
-  if (!req.db.schedule.timeSlots.includes(slot)) {
+  if (isScoped) {
+    const entry = ensurePerServiceEntry(req.db.schedule, scopeId);
+    if (!Array.isArray(entry.timeSlots)) entry.timeSlots = [...(req.db.schedule.timeSlots || [])];
+    if (!entry.timeSlots.includes(slot)) {
+      entry.timeSlots.push(slot);
+      await writeDB(req.db);
+    }
+  } else if (!req.db.schedule.timeSlots.includes(slot)) {
     req.db.schedule.timeSlots.push(slot);
     await writeDB(req.db);
   }
@@ -1166,31 +1193,69 @@ app.post('/api/admin/schedule/slots', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/schedule/slots', requireAdmin, async (req, res) => {
   const slot = req.body?.slot?.trim();
-  req.db.schedule.timeSlots = req.db.schedule.timeSlots.filter((s) => s !== slot);
+  const scopeId = String(req.body?.serviceId || '').trim();
+  if (scopeId && scopeId !== 'global') {
+    const entry = ensurePerServiceEntry(req.db.schedule, scopeId);
+    entry.timeSlots = (entry.timeSlots || []).filter((s) => s !== slot);
+  } else {
+    req.db.schedule.timeSlots = req.db.schedule.timeSlots.filter((s) => s !== slot);
+  }
   await writeDB(req.db);
   res.json(req.db.schedule);
 });
 
 app.post('/api/admin/schedule/block-date', requireAdmin, async (req, res) => {
-  const { date, blocked } = req.body || {};
+  const { date, blocked, serviceId } = req.body || {};
   if (!date) return res.status(400).json({ error: 'Date is required.' });
-  const set = new Set(req.db.schedule.blockedDates);
-  if (blocked) set.add(date);
-  else set.delete(date);
-  req.db.schedule.blockedDates = [...set].sort();
+  const scopeId = String(serviceId || '').trim();
+  if (scopeId && scopeId !== 'global') {
+    const entry = ensurePerServiceEntry(req.db.schedule, scopeId);
+    const set = new Set(Array.isArray(entry.blockedDates) ? entry.blockedDates : []);
+    if (blocked) set.add(date);
+    else set.delete(date);
+    entry.blockedDates = [...set].sort();
+  } else {
+    const set = new Set(req.db.schedule.blockedDates);
+    if (blocked) set.add(date);
+    else set.delete(date);
+    req.db.schedule.blockedDates = [...set].sort();
+  }
   await writeDB(req.db);
   res.json(req.db.schedule);
 });
 
 app.post('/api/admin/schedule/block-slot', requireAdmin, async (req, res) => {
-  const { date, timeSlot, blocked } = req.body || {};
+  const { date, timeSlot, blocked, serviceId } = req.body || {};
   if (!date || !timeSlot) return res.status(400).json({ error: 'Date and time slot are required.' });
-  const current = new Set(req.db.schedule.blockedSlots[date] || []);
-  if (blocked) current.add(timeSlot);
-  else current.delete(timeSlot);
-  if (current.size === 0) delete req.db.schedule.blockedSlots[date];
-  else req.db.schedule.blockedSlots[date] = [...current];
+  const scopeId = String(serviceId || '').trim();
+  if (scopeId && scopeId !== 'global') {
+    const entry = ensurePerServiceEntry(req.db.schedule, scopeId);
+    if (!entry.blockedSlots || typeof entry.blockedSlots !== 'object') entry.blockedSlots = {};
+    const current = new Set(entry.blockedSlots[date] || []);
+    if (blocked) current.add(timeSlot);
+    else current.delete(timeSlot);
+    if (current.size === 0) delete entry.blockedSlots[date];
+    else entry.blockedSlots[date] = [...current];
+  } else {
+    const current = new Set(req.db.schedule.blockedSlots[date] || []);
+    if (blocked) current.add(timeSlot);
+    else current.delete(timeSlot);
+    if (current.size === 0) delete req.db.schedule.blockedSlots[date];
+    else req.db.schedule.blockedSlots[date] = [...current];
+  }
   await writeDB(req.db);
+  res.json(req.db.schedule);
+});
+
+app.post('/api/admin/schedule/reset-service', requireAdmin, async (req, res) => {
+  const scopeId = String(req.body?.serviceId || '').trim();
+  if (scopeId && req.db.schedule.blockedSlots?.[PER_SERVICE_KEY]?.[scopeId]) {
+    delete req.db.schedule.blockedSlots[PER_SERVICE_KEY][scopeId];
+    if (Object.keys(req.db.schedule.blockedSlots[PER_SERVICE_KEY]).length === 0) {
+      delete req.db.schedule.blockedSlots[PER_SERVICE_KEY];
+    }
+    await writeDB(req.db);
+  }
   res.json(req.db.schedule);
 });
 

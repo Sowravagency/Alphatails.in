@@ -28,9 +28,8 @@ const QUICK_TILES = [
 const REVIEWS = [
   {
     name: 'Ananya R.',
-    pet: 'Labrador,
-    text: 'We have been bringing our dog to this clinic for about a year now, and our experience has been consistently excellent. The doctor is extremely kind, patient, and always takes the time to carefully check and explain everything.
-.',
+    pet: 'Labrador',
+    text: 'We have been bringing our dog to this clinic for about a year now, and our experience has been consistently excellent. The doctor is extremely kind, patient, and always takes the time to carefully check and explain everything.',
   },
   {
     name: 'Dandu Radha Krishna',

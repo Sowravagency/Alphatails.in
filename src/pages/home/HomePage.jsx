@@ -2,7 +2,7 @@ import "./home.css";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  UserRoundStethoscope, Scissors, Syringe, Ear, Sparkles, Sun, Heart,
+  UserRoundStethoscope, Scissors, Syringe, HouseHeart, MonitorActivity, HousePlusCenter, HousePlus,
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint,
   ShieldPlus, Home
@@ -13,13 +13,13 @@ import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPr
 const QUICK_TILES = [
   { label: 'Consultation', badge: '₹499', badgeTone: 'deal', icon:UserRoundStethoscope, to: '/consultation?category=consultation' },
   { label: 'Grooming & Spa', badge: '₹699+', badgeTone: 'deal', icon: Scissors, to: '/appointment?category=services' },
-  { label: 'Vaccination', badge: '₹300', badgeTone: 'price', icon: Scissors, to: '/appointment?category=vaccination' },
-  { label: 'Ear Cleaning', badge: '₹200', badgeTone: 'price', icon: Ear, to: '/appointment?category=nails-sanitary' },
-  { label: 'Sanitary Cut', badge: '₹300', badgeTone: 'price', icon: Sparkles, to: '/appointment?category=nails-sanitary' },
-  { label: 'Puppy Cut (4mm)', badge: 'Popular', badgeTone: 'new', icon: Heart, to: '/appointment?category=grooming' },
-  { label: 'Summer Cut', badge: '₹1,999+', badgeTone: 'deal', icon: Sun, to: '/appointment?category=grooming' },
-  { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: ShoppingBag, to: '/shop' },
-  { label: 'Bath & Care', badge: 'Shop', badgeTone: 'deal', icon: Package, to: '/shop' },
+  { label: 'Vaccination', badge: '₹300', badgeTone: 'price', icon: Syringe, to: '/appointment?category=vaccination' },
+  { label: 'Boarding', badge: '₹200', badgeTone: 'price', icon: HouseHeart, to: '/appointment?category=boarding' },
+  { label: 'Diagnostics', badge: '₹300', badgeTone: 'price', icon: MonitorActivity, to: '/appointment?category=diagnostics' },
+  { label: 'Vet at Home', badge: 'Popular', badgeTone: 'new', icon: HousePlusCenter, to: '/appointment?category=vetathome' },
+  { label: 'Vaccine at Home', badge: '₹1,999+', badgeTone: 'deal', icon: HousePlus, to: '/appointment?category=grooming' },
+  { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: Bone, to: '/shop?category=dogfood' },
+  { label: 'Cat Food', badge: 'Shop', badgeTone: 'deal', icon: Fish, to: '/shop?category=catfood' },
   { label: 'Deworming', badge: 'Care', badgeTone: 'price', icon: ShieldPlus, to: '/appointment?category=deworming' },
   { label: 'Diagnostics', badge: 'Tests', badgeTone: 'new', icon: UserRoundStethoscope, to: '/appointment?category=diagnostics' },
   { label: 'Boarding', badge: 'Stay', badgeTone: 'fast', icon: Home, to: '/appointment?category=boarding' },

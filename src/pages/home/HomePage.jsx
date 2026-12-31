@@ -22,7 +22,7 @@ const QUICK_TILES = [
   { label: 'Cat Food', badge: 'Shop', badgeTone: 'deal', icon: Fish, to: '/shop?category=Pet%20Food&sub=Cat%20Food' },
   { label: 'Accessories', badge: '', badgeTone: 'price', icon: Watch, to: '/shop?category=Accessories' },
   { label: 'Treats', badge: 'Yummy', badgeTone: 'new', icon: Donut, to: '/shop?category=Treats' },
-  { label: 'Offers page', badge: 'Stay', badgeTone: 'fast', icon: BadgePercent, to: '/shop?category=Offerpage' },
+  { label: 'Offers page', badge: 'Alasyam chesthe Asa Bangam', badgeTone: 'fast', icon: BadgePercent, to: '/shop?category=Offerpage' },
 ];
 
 const REVIEWS = [

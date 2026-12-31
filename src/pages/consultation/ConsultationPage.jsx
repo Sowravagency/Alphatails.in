@@ -4,8 +4,8 @@ import { Calendar, Clock, Stethoscope, Award, ShieldCheck, CheckCircle2, AlertTr
 import { createBooking, formatINR } from '../../api.js';
 
 const DOCTOR = {
-  name: 'Dr. Arjun Nair',
-  qualification: 'BVSc & AH • Veterinary Physician & Surgeon',
+  name: 'Dr. K. Anudeep ',
+  qualification: 'B.V.Sc & A.H, wvs General Physician & Surgeon',
   experience: '8+ Years Experience',
   specialization: 'Dogs & Cats • Skin & Coat Care • Preventive Checkups • Nutrition Advice',
   fee: 499,

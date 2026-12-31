@@ -2,9 +2,10 @@ import "./home.css";
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  UserRoundStethoscope, Scissors,Syringe,Ear, Sparkles, Sun, Heart,
+  UserRoundStethoscope, Scissors, Syringe, Ear, Sparkles, Sun, Heart,
   ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
-  Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint
+  Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint,
+  ShieldPlus, Home
 } from 'lucide-react';
 import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
@@ -19,6 +20,9 @@ const QUICK_TILES = [
   { label: 'Summer Cut', badge: '₹1,999+', badgeTone: 'deal', icon: Sun, to: '/appointment?category=grooming' },
   { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: ShoppingBag, to: '/shop' },
   { label: 'Bath & Care', badge: 'Shop', badgeTone: 'deal', icon: Package, to: '/shop' },
+  { label: 'Deworming', badge: 'Care', badgeTone: 'price', icon: ShieldPlus, to: '/appointment?category=deworming' },
+  { label: 'Diagnostics', badge: 'Tests', badgeTone: 'new', icon: UserRoundStethoscope, to: '/appointment?category=diagnostics' },
+  { label: 'Boarding', badge: 'Stay', badgeTone: 'fast', icon: Home, to: '/appointment?category=boarding' },
 ];
 
 const REVIEWS = [

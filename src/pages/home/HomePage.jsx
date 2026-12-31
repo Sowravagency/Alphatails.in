@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   UserRoundStethoscope, Scissors, Syringe, HouseHeart, MonitorActivity, HousePlusCenter, HousePlus,
-  Bone, Fish, ArrowRight, Calendar, Star, MapPin,
+  Bone, Fish, Watch, Donut, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint,
   ShieldPlus, Home
 } from 'lucide-react';
@@ -18,11 +18,11 @@ const QUICK_TILES = [
   { label: 'Diagnostics', badge: '₹300', badgeTone: 'price', icon: MonitorActivity, to: '/appointment?category=diagnostics' },
   { label: 'Vet at Home', badge: 'Popular', badgeTone: 'new', icon: HousePlusCenter, to: '/appointment?category=vetathome' },
   { label: 'Vaccine at Home', badge: '₹1,999+', badgeTone: 'deal', icon: HousePlus, to: '/appointment?category=grooming' },
-  { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: Bone, to: '/shop?category=dogfood' },
-  { label: 'Cat Food', badge: 'Shop', badgeTone: 'deal', icon: Fish, to: '/shop?category=catfood' },
-  { label: 'Deworming', badge: 'Care', badgeTone: 'price', icon: ShieldPlus, to: '/appointment?category=deworming' },
-  { label: 'Diagnostics', badge: 'Tests', badgeTone: 'new', icon: UserRoundStethoscope, to: '/appointment?category=diagnostics' },
-  { label: 'Boarding', badge: 'Stay', badgeTone: 'fast', icon: Home, to: '/appointment?category=boarding' },
+  { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: Bone, to: '/shop?category=Pet%20Food&sub=Dog%20Food' },
+  { label: 'Cat Food', badge: 'Shop', badgeTone: 'deal', icon: Fish, to: '/shop?category=Pet%20Food&sub=Cat%20Food' },
+  { label: 'Accessories', badge: 'Care', badgeTone: 'price', icon: Watch, to: '/shop?category=Accessories' },
+  { label: 'Treats', badge: 'Tests', badgeTone: 'new', icon: Donut, to: '/shop?category=Treats' },
+  { label: 'Offers page', badge: 'Stay', badgeTone: 'fast', icon: Home, to: '/shop?category=Offerpage' },
 ];
 
 const REVIEWS = [

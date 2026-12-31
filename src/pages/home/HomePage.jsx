@@ -181,7 +181,7 @@ export default function HomePage({ data, onAddToCart }) {
     <span className="our-service-kicker">AlphaTails Care Menu</span>
     <h2 className="our-service-heading">Our Service</h2>
     <p className="our-service-subtext">
-      Gentle baths, hygiene trims &amp; full grooming with transparent breed-size pricing.
+Personalized, compassionate care for every paw, whisker, and tail. With dedicated one-on-one attention from a single experienced doctor, your furry family members receive consistent, trusted treatment at every visit.
     </p>
   </div>
 
@@ -302,7 +302,7 @@ export default function HomePage({ data, onAddToCart }) {
       </section>
       */}
 
-      {/* 4. Interactive Grooming Price Guide */}
+      {/* 4. Interactive Grooming Price Guide * (hidden) /}
       <section className="section">
         <div className="container">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16, marginBottom: 24 }}>

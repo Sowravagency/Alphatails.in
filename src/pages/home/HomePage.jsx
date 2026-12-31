@@ -5,7 +5,7 @@ import {
   UserRoundStethoscope, Scissors, Syringe, HouseHeart, MonitorActivity, HousePlusCenter, HousePlus,
   Bone, Fish, Watch, Donut, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint,
-  ShieldPlus, Home
+  ShieldPlus, Home, Sparkles, ArrowRight, Calendar
 } from 'lucide-react';
 import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';

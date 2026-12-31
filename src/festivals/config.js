@@ -4,7 +4,7 @@
  * (Not editable from the Admin Panel.)
  */
 export const FESTIVAL_CONFIG = {
-  enabled:  false,         // Set false to turn OFF all decorations
+  enabled:  true,         // Set false to turn OFF all decorations
   theme: 'newyear',      // 'christmas' | 'newyear' | 'diwali' | 'holi'
   showGreetingBar: true, // Top festive greeting banner
   showSnowfall: true,    // Lightweight GPU-animated falling particles

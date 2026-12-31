@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   UserRoundStethoscope, Scissors, Syringe, HouseHeart, MonitorActivity, HousePlusCenter, HousePlus,
-  ShoppingBag, Package, ArrowRight, Calendar, Star, MapPin,
+  Bone, Fish, ArrowRight, Calendar, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint,
   ShieldPlus, Home
 } from 'lucide-react';

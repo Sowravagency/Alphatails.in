@@ -218,6 +218,7 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
   const [shopCategoriesForm, setShopCategoriesForm] = useState(SHOP_CATEGORIES);
   const [newShopCat, setNewShopCat] = useState({ name: '', subCategories: '' });
   const [newShopSubInputs, setNewShopSubInputs] = useState({});
+  const [newShopChildInputs, setNewShopChildInputs] = useState({});
   const [showShopCatManager, setShowShopCatManager] = useState(false);
 
   function handleInventoryCsvUpload(e) {
@@ -1038,51 +1039,143 @@ export default function AdminPage({ onStorefrontRefresh, onAdminLogout }) {
                             </button>
                           </div>
 
-                          <div style={{ display: 'grid', gap: 5, marginBottom: 8 }}>
-                            {(cat.subCategories || []).map((sc, scIdx) => (
-                              <div key={`${sc.name}-${scIdx}`} style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-                                <input
-                                  className="input"
-                                  style={{ padding: '4px 8px', fontSize: '0.8rem', flex: 1, minWidth: 0 }}
-                                  value={sc.name}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setShopCategoriesForm((prev) =>
-                                      prev.map((item, i) =>
-                                        i === catIdx
-                                          ? {
-                                              ...item,
-                                              subCategories: item.subCategories.map((sub, j) => (j === scIdx ? { ...sub, name: val } : sub)),
+                          <div style={{ display: 'grid', gap: 8, marginBottom: 8 }}>
+                            {(cat.subCategories || []).map((sc, scIdx) => {
+                              const childKey = `${catIdx}-${scIdx}`;
+                              const children = Array.isArray(sc.children) ? sc.children : [];
+                              const addChild = () => {
+                                const childName = (newShopChildInputs[childKey] || '').trim();
+                                if (!childName) return;
+                                setShopCategoriesForm((prev) =>
+                                  prev.map((item, i) =>
+                                    i === catIdx
+                                      ? {
+                                          ...item,
+                                          subCategories: item.subCategories.map((sub, j) =>
+                                            j === scIdx
+                                              ? { ...sub, children: [...(Array.isArray(sub.children) ? sub.children : []), childName] }
+                                              : sub
+                                          ),
+                                        }
+                                      : item
+                                  )
+                                );
+                                setNewShopChildInputs((prev) => ({ ...prev, [childKey]: '' }));
+                              };
+                              return (
+                                <div key={`${sc.name}-${scIdx}`} style={{ background: '#f7fbfa', border: '1px solid rgba(18,59,54,0.1)', borderRadius: 8, padding: 6 }}>
+                                  <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                                    <input
+                                      className="input"
+                                      style={{ padding: '4px 8px', fontSize: '0.8rem', fontWeight: 600, flex: 1, minWidth: 0 }}
+                                      value={sc.name}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setShopCategoriesForm((prev) =>
+                                          prev.map((item, i) =>
+                                            i === catIdx
+                                              ? {
+                                                  ...item,
+                                                  subCategories: item.subCategories.map((sub, j) => (j === scIdx ? { ...sub, name: val } : sub)),
+                                                }
+                                              : item
+                                          )
+                                        );
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline"
+                                      style={{ padding: '2px 6px' }}
+                                      title="Remove sub-category"
+                                      onClick={() =>
+                                        setShopCategoriesForm((prev) =>
+                                          prev.map((item, i) =>
+                                            i === catIdx
+                                              ? { ...item, subCategories: item.subCategories.filter((_, j) => j !== scIdx) }
+                                              : item
+                                          )
+                                        )
+                                      }
+                                    >
+                                      <X size={12} />
+                                    </button>
+                                  </div>
+
+                                  {children.length > 0 && (
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                                      {children.map((ch, chIdx) => (
+                                        <span
+                                          key={`${ch}-${chIdx}`}
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            background: '#ffffff',
+                                            border: '1px solid rgba(0,121,107,0.28)',
+                                            color: '#123b36',
+                                            borderRadius: 999,
+                                            padding: '2px 7px',
+                                            fontSize: '0.73rem',
+                                            fontWeight: 600,
+                                          }}
+                                        >
+                                          {ch}
+                                          <button
+                                            type="button"
+                                            title={`Remove "${ch}"`}
+                                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#64748b', display: 'inline-flex' }}
+                                            onClick={() =>
+                                              setShopCategoriesForm((prev) =>
+                                                prev.map((item, i) =>
+                                                  i === catIdx
+                                                    ? {
+                                                        ...item,
+                                                        subCategories: item.subCategories.map((sub, j) =>
+                                                          j === scIdx
+                                                            ? { ...sub, children: (sub.children || []).filter((_, k) => k !== chIdx) }
+                                                            : sub
+                                                        ),
+                                                      }
+                                                    : item
+                                                )
+                                              )
                                             }
-                                          : item
-                                      )
-                                    );
-                                  }}
-                                />
-                                {Array.isArray(sc.children) && sc.children.length > 0 && (
-                                  <span className="muted" style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }} title={sc.children.join(', ')}>
-                                    ({sc.children.length} types)
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline"
-                                  style={{ padding: '2px 6px' }}
-                                  title="Remove sub-category"
-                                  onClick={() =>
-                                    setShopCategoriesForm((prev) =>
-                                      prev.map((item, i) =>
-                                        i === catIdx
-                                          ? { ...item, subCategories: item.subCategories.filter((_, j) => j !== scIdx) }
-                                          : item
-                                      )
-                                    )
-                                  }
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            ))}
+                                          >
+                                            <X size={10} />
+                                          </button>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
+                                    <input
+                                      className="input"
+                                      style={{ padding: '3px 7px', fontSize: '0.74rem', flex: 1, minWidth: 0 }}
+                                      placeholder="Add nested sub-category..."
+                                      value={newShopChildInputs[childKey] || ''}
+                                      onChange={(e) => setNewShopChildInputs((prev) => ({ ...prev, [childKey]: e.target.value }))}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          addChild();
+                                        }
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline"
+                                      style={{ padding: '2px 6px' }}
+                                      title="Add nested sub-category"
+                                      onClick={addChild}
+                                    >
+                                      <Plus size={11} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
 
                           <div style={{ display: 'flex', gap: 6 }}>

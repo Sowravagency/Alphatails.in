@@ -5,24 +5,24 @@ import {
   UserRoundStethoscope, Scissors, Syringe, HouseHeart, MonitorActivity, HousePlusCenter, HousePlus,
   Bone, Fish, Watch, Donut, Star, MapPin,
   Clock, Phone, ShieldCheck, ChevronDown, CheckCircle2, PawPrint,
-  ShieldPlus, Home, Sparkles, ArrowRight, Calendar
+  ShieldPlus, BadgePercentage, Sparkles, ArrowRight, Calendar
 } from 'lucide-react';
 import { formatINR } from '../../api.js';
 import { getActiveOfferForProduct, getOfferLabel } from '../../../shared/offerPricing.js';
 
 const QUICK_TILES = [
   { label: 'Consultation', badge: '₹499', badgeTone: 'deal', icon:UserRoundStethoscope, to: '/consultation?category=consultation' },
-  { label: 'Grooming & Spa', badge: '₹699+', badgeTone: 'deal', icon: Scissors, to: '/appointment?category=services' },
-  { label: 'Vaccination', badge: '₹300', badgeTone: 'price', icon: Syringe, to: '/appointment?category=vaccination' },
-  { label: 'Boarding', badge: '₹200', badgeTone: 'price', icon: HouseHeart, to: '/appointment?category=boarding' },
-  { label: 'Diagnostics', badge: '₹300', badgeTone: 'price', icon: MonitorActivity, to: '/appointment?category=diagnostics' },
+  { label: 'Grooming & Spa', badge: '₹599+', badgeTone: 'deal', icon: Scissors, to: '/appointment?category=services' },
+  { label: 'Vaccination', badge: '₹399', badgeTone: 'price', icon: Syringe, to: '/appointment?category=vaccination' },
+  { label: 'Boarding', badge: '', badgeTone: 'price', icon: HouseHeart, to: '/appointment?category=boarding' },
+  { label: 'Diagnostics', badge: '1499+', badgeTone: 'price', icon: MonitorActivity, to: '/appointment?category=diagnostics' },
   { label: 'Vet at Home', badge: 'Popular', badgeTone: 'new', icon: HousePlusCenter, to: '/appointment?category=vetathome' },
-  { label: 'Vaccine at Home', badge: '₹1,999+', badgeTone: 'deal', icon: HousePlus, to: '/appointment?category=grooming' },
+  { label: 'Vaccine at Home', badge: '', badgeTone: 'deal', icon: HousePlus, to: '/appointment?category=grooming' },
   { label: 'Dog Food', badge: 'In Stock', badgeTone: 'fast', icon: Bone, to: '/shop?category=Pet%20Food&sub=Dog%20Food' },
   { label: 'Cat Food', badge: 'Shop', badgeTone: 'deal', icon: Fish, to: '/shop?category=Pet%20Food&sub=Cat%20Food' },
-  { label: 'Accessories', badge: 'Care', badgeTone: 'price', icon: Watch, to: '/shop?category=Accessories' },
-  { label: 'Treats', badge: 'Tests', badgeTone: 'new', icon: Donut, to: '/shop?category=Treats' },
-  { label: 'Offers page', badge: 'Stay', badgeTone: 'fast', icon: Home, to: '/shop?category=Offerpage' },
+  { label: 'Accessories', badge: '', badgeTone: 'price', icon: Watch, to: '/shop?category=Accessories' },
+  { label: 'Treats', badge: 'Yummy', badgeTone: 'new', icon: Donut, to: '/shop?category=Treats' },
+  { label: 'Offers page', badge: 'Stay', badgeTone: 'fast', icon: BadgePercent, to: '/shop?category=Offerpage' },
 ];
 
 const REVIEWS = [

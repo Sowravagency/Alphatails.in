@@ -4,11 +4,11 @@
  * (Not editable from the Admin Panel.)
  */
 export const FESTIVAL_CONFIG = {
-  enabled: false,         // Set false to turn OFF all decorations
-  theme: 'christmas',    // 'christmas' | 'newyear' | 'diwali' | 'holi'
-  showGreetingBar: false, // Top festive greeting banner
-  showSnowfall: false,    // Lightweight GPU-animated falling particles
-  showOrnaments: false,   // Santa hats, reindeer & jingle bells
+  enabled: True,         // Set false to turn OFF all decorations
+  theme: 'newyear',    // 'christmas' | 'newyear' | 'diwali' | 'holi'
+  showGreetingBar: True, // Top festive greeting banner
+  showSnowfall: True,    // Lightweight GPU-animated falling particles
+  showOrnaments: True,   // Santa hats, reindeer & jingle bells
 };
 
 export const FESTIVAL_MESSAGES = {

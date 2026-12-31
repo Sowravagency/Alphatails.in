@@ -28,25 +28,26 @@ const QUICK_TILES = [
 const REVIEWS = [
   {
     name: 'Ananya R.',
-    pet: 'Golden Retriever • Bruno',
-    text: 'Super clean studio and gentle staff! Bruno came back fluffy, calm, and smelling amazing after his medicated bath.',
+    pet: 'Labrador,
+    text: 'We have been bringing our dog to this clinic for about a year now, and our experience has been consistently excellent. The doctor is extremely kind, patient, and always takes the time to carefully check and explain everything.
+.',
   },
   {
-    name: 'Karthik M.',
-    pet: 'Shih Tzu • Mochi',
-    text: 'The Teddy Bear cut was spotless and booking the exact time slot online saved us any waiting time at the studio.',
+    name: 'Dandu Radha Krishna',
+    pet: 'Pommerian',
+    text: 'My dog got fits and severe panting at nyt 1am and luckily i found alphapetz pet clinic in google and they responded very quick unlike other 24/7 pet clinics. Dr. Anudeep responded very well at that time and treated my pet and now she is fine. Thanks to their genuine care and support to the pet parents.',
   },
   {
-    name: 'Priya S.',
-    pet: 'Beagle • Coco',
-    text: 'Transparent breed-size pricing and they stock great oatmeal shampoo and treats right at the counter.',
+    name: 'Suresh Kumar.',
+    pet: 'Shitzu • Browny',
+    text: 'My browny is diagnosed early with tick fever and treated accordingly and now he is doing fine.',
   },
 ];
 
 const FAQS = [
   {
     q: 'How are grooming prices calculated for breed sizes?',
-    a: 'Bathing starts at ₹499 (Small) up to ₹799 (Extra Large). For full grooming, Medium breeds add ₹200 and Large breeds add ₹300 to the Small breed price. All prices are shown upfront before you confirm your slot.',
+    a: 'Bathing starts at ₹499 (Small) up to ₹2799 (Extra Large). Its Depends upon the type of grooming you choose and Size of the Breed.',
   },
   {
     q: 'How do time slots and day blocking work?',

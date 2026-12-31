@@ -2,36 +2,67 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://alphatails.in/</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://alphatails.in/appointment</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://alphatails.in/consultation</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://alphatails.in/shop</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://alphatails.in/shop?category=Pet%20Food&amp;sub=Dog%20Food</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://alphatails.in/shop?category=Pet%20Food&amp;sub=Cat%20Food</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://alphatails.in/shop?category=Accessories</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://alphatails.in/shop?category=Cosmetics</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://alphatails.in/about</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://alphatails.in/contact</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://alphatails.in/privacy</loc>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.5</priority>
   </url>

@@ -281,7 +281,7 @@ export default function Layout({ children, cartCount, onOpenCart, settings, offe
             <a href={instaHref} target="_blank" rel="noopener noreferrer" style={{ color: '#E0F7FA' }}>
               © {new Date().getFullYear()} Sow-Ra-V digital solution. All rights reserved.
             </a>
-            <span>Gentle Grooming & Pet Essentials</span>
+            <span>Serving Tirupati, Chittoor, Nellore, Kadapa &amp; Andhra Pradesh</span>
           </div>
         </div>
       </footer>

@@ -13,6 +13,7 @@ import ConsultationPage from './pages/consultation/ConsultationPage.jsx';
 import AccountPage from './pages/account/AccountPage.jsx';
 import AdminPage from './pages/admin/AdminPage.jsx';
 import PrivacyPage from './pages/privacy/PrivacyPage.jsx';
+import SeoHead from './components/SeoHead.jsx';
 
 // 2-hour inactivity auto-logout (applies to BOTH Customer Profile & Admin Dashboard)
 const INACTIVITY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -280,6 +281,7 @@ export default function App() {
 
   return (
     <>
+      <SeoHead />
       <Routes>
         {/* Direct /admin URLs are completely disabled for safety — redirect to Home */}
         <Route path="/admin" element={<Navigate to="/" replace />} />
